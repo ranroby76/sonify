@@ -676,6 +676,15 @@ void FananServer::ask (const juce::String& function, bool throughRelay, const ju
             result = juce::Result::fail ("The connection to Fanan's server was lost while Fanan AI was working, so its answer "
                                          "didn't arrive (the step may still have used credits). Send again once the connection is back.");
         }
+        else if (viaRelay && response.status == 200 && ! answer.isObject())
+        {
+            // The relay answers at once and sends the answer when the step is done: an answer that
+            // never came whole is a connection lost on the way, and the relay still finishes the
+            // step (and the server charges it). The account is read again, so the credits show right.
+            checkAgain = true;
+            result = juce::Result::fail ("The connection was lost while Fanan AI was working, so its answer didn't arrive. The step "
+                                         "may still have used credits: check your credits, then send again.");
+        }
         else if (response.status == 402 || error == "no_credits")
         {
             result = juce::Result::fail ("You're out of credits. Use Buy credits to get more, then send again.");

@@ -112,6 +112,8 @@ namespace Containers
         virtual void show (const juce::String& title) = 0;
         virtual void hide() = 0;
         virtual bool isShowing() const = 0;
+        /** The window, made if it isn't yet (not shown): Plugin::getScreenWindow. */
+        virtual juce::DocumentWindow* window (const juce::String&, bool&, bool&) { return nullptr; }
     };
 
     using ScreenFactory = std::function<std::unique_ptr<Screen> (ContainerPlugin&)>;
@@ -604,6 +606,7 @@ public:
     ScreenKind getScreenKind() const noexcept override                   { return ScreenKind::native; }
     bool showNativeScreen (const juce::String& title) override;
     void hideNativeScreen() override;
+    juce::DocumentWindow* getScreenWindow (const juce::String& title, bool& ownsContent, bool& fitsContent) override;
 
     /** Looks after the plugins inside (what WCLAP plugins ask of the host, restarts, failures). */
     Requests takeRequests() noexcept override;

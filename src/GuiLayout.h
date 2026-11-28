@@ -151,7 +151,8 @@ struct GuiWidget
                                               "material", "finish", "color2", "scale", "grain", "shine", "flow", "seed",
                                               "pattern", "patterns", "patternColor", "patternOpacity", "patternBlend", "patternSize",
                                               "patternAngle", "patternWidth", "patternDepth", "depth", "shadow", "light", "altitude",
-                                              "effects" };
+                                              "effects",
+                                              "role" };   // a panel's part in the window: MaterialArchetypes::roleOf
         return keys;
     }
 

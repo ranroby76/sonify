@@ -229,7 +229,7 @@ namespace
         {
             // Automation, the Hub's controls and undo move its knobs too (and a song or an undo,
             // its preset).
-            if (isVisible())
+            if (isVisible() || canvas.isShowing() || (console != nullptr && console->isShowing()))
             {
                 pushParameters (false);
                 follow();
@@ -449,21 +449,32 @@ namespace
 
         void show (const juce::String& title) override
         {
-            if (window == nullptr)
-                window = std::make_unique<PanelWindow> (plugin);
+            if (panel == nullptr)
+                panel = std::make_unique<PanelWindow> (plugin);
 
-            window->show (title);
+            panel->show (title);
         }
 
         void hide() override
         {
-            if (window != nullptr)
-                window->setVisible (false);
+            if (panel != nullptr)
+                panel->setVisible (false);
+        }
+
+        juce::DocumentWindow* window (const juce::String& title, bool& ownsContent, bool& fitsContent) override
+        {
+            if (panel == nullptr)
+                panel = std::make_unique<PanelWindow> (plugin);
+
+            panel->setName (title.isNotEmpty() ? title : plugin.getDescriptor().name);
+            ownsContent = false;
+            fitsContent = false;
+            return panel.get();
         }
 
     private:
         BuiltinPlugin& plugin;
-        std::unique_ptr<PanelWindow> window;
+        std::unique_ptr<PanelWindow> panel;
     };
 }
 

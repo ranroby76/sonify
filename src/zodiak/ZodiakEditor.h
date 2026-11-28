@@ -12,9 +12,10 @@
 //==============================================================================
 //  Zodiak's window (Rob's design):
 //
-//      HEADER     the logo, the SET (New, Load, Save, Save as), LOW VELOCITY
+//      HEADER     the SET (its name; New, Load, Save, Save as), LOW VELOCITY
 //                 RESPONSE (Grex's: lifts the quiet notes) and UI SIZE
-//      MODE BAR   the page - PLAY | MIXER, a pill - MIDI LINK, and the set's name
+//      MODE BAR   the page - PLAY | MIXER, a pill - MIDI LINK, and ZODIAK (the name)
+//                 in the middle, LIVE GROOVE BOX beside it
 //
 //  The PLAY page:
 //      STEPS      16 LEDs running with the song, over the banks and variations
@@ -27,7 +28,9 @@
 //  (ZodiakMixer.h)
 //
 //  Under both:
-//      TRANSPORT  rewind, play, stop, bar . beat . step, the tempo, FOLLOW DAW
+//      TRANSPORT  rewind, play, stop, bar . beat . step, the tempo, FOLLOW DAW (from
+//                 the left), then the ROOT KEY over the chord's MIN KEY (the lowest roll
+//                 note it moves) and the CHORD keyboard (one finger), two octaves from it
 //
 //  ROLL and GRAPH open over the banner:
 //      GRAPH    the channel's graph (ZodiakGraphUi.h): its VSTi, its effects,
@@ -91,7 +94,7 @@ private:
     juce::Component  content;
     float            shownScale = 0.55f;
 
-    juce::Label      logoLbl, subLbl, setLbl, setName, sizeLbl;
+    juce::Label      setLbl, setName, sizeLbl;
     juce::TextButton newBtn { "New" }, loadBtn { "Load" }, saveBtn { "Save" }, saveAsBtn { "Save as" };
     juce::ComboBox   sizeBox;
     juce::Label      lowVelLbl, lowVelValue;

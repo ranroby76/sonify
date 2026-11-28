@@ -135,6 +135,12 @@ namespace LiveShow
         numMasterParams
     };
 
+    /** The effects channel's settings, together (a playlist track's FX): from the dynamic EQ's
+        switch to the limiter's last control. */
+    inline constexpr int firstEffectParam = duckOn;
+    inline constexpr int numEffectParams = numMasterParams - duckOn;
+    inline bool isEffectParam (int index) noexcept   { return index >= firstEffectParam && index < numMasterParams; }
+
     /** The effects channel's effects, as the page names them, and each one's settings (its switch,
         then its controls: those a reset puts back; the dynamic EQ's points' own switches among them). */
     struct Effect
@@ -820,7 +826,24 @@ namespace LiveShow
         void setOnePlayer (bool one) noexcept                  { onePlayer.store (one); }
         bool isOnePlayer() const noexcept                      { return onePlayer.load (std::memory_order_relaxed); }
 
+        /** The effects channel's settings to come (a playlist track's FX, crossfading in): taken in
+            the first block in which deck `afterDeck` no longer plays (the track going out at its end,
+            or stopped by hand), so the effects change where it ends. One waits at a time (a new one
+            takes its place). Message thread. */
+        void queueEffects (const std::array<float, numEffectParams>& values, int afterDeck) noexcept;
+        void cancelQueuedEffects() noexcept;
+
+        /** The deck a queued change waits for (-1: none). */
+        int getQueuedEffectsDeck() const noexcept              { return queuedDeck.load (std::memory_order_relaxed); }
+
     private:
+        /** A queued change of the effects, taken once its deck has stopped. Audio thread. */
+        void takeQueuedEffects() noexcept;
+
+        juce::SpinLock queueLock;
+        std::array<float, numEffectParams> queuedEffects {};
+        std::atomic<int> queuedDeck { -1 };
+
         /** A deck's share of the crossfader: A, Thru or B, where the crossfader is, along its curve. */
         float crossfaderGain (int assign) const noexcept;
         void playPads (float* left, float* right, int numSamples) noexcept;

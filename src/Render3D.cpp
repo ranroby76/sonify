@@ -142,10 +142,15 @@ namespace
             { 1.0f, 0.2f,  0.0f,  0 },   // Copper
             { 1.0f, 0.36f, 0.25f, 2 },   // Anodized
             { 0.0f, 0.4f,  0.55f, 0 },   // Painted metal
+            { 0.0f, 0.04f, 1.0f,  0 },   // Glass (a knob's body and cap: seen through, see Surface::clear)
+            { 0.0f, 0.08f, 1.0f,  0 },   // Gel
+            { 0.0f, 0.5f,  0.0f,  0 },   // Frosted glass
         };
 
         return defs[juce::jlimit (0, (int) (sizeof (defs) / sizeof (defs[0])) - 1, index)];
     }
+
+    constexpr int firstClearMaterial = 14;   // Glass, Gel, Frosted glass
 
     struct Surface
     {
@@ -155,6 +160,11 @@ namespace
         V3 tangent { 1, 0, 0 };
         V3 emission;
         float glow = 0;    // a lamp: light it gives the panel round it isn't needed here, only its own
+
+        // Seen through (glass, gel, frosted glass): light goes in, loses the colours its albedo
+        // hasn't along its way (density: how fast), and comes out to what's behind. frost: how
+        // milky (it scatters the light instead of letting it through).
+        float clear = 0, density = 0, frost = 0;
     };
 
     Surface surfaceOf (int material, juce::Colour colour)
@@ -166,7 +176,29 @@ namespace
         s.rough = def.rough;
         s.coat = def.coat;
         s.aniso = def.aniso;
+
+        if (material >= firstClearMaterial)
+        {
+            const int which = material - firstClearMaterial;
+            s.clear = 1.0f;
+            s.density = which == 0 ? 0.45f : (which == 1 ? 3.2f : 1.0f);
+            s.frost = which == 0 ? 0.0f : (which == 1 ? 0.1f : 0.8f);
+        }
+
         return s;
+    }
+
+    /** An uneven capsule in 2D: round (radius r1) at the origin, narrowing to radius r2 at
+        (0, h) (iq's). */
+    float sdUnevenCapsule (float px, float py, float r1, float r2, float h)
+    {
+        px = std::abs (px);
+        const float b = (r1 - r2) / h, a = std::sqrt (std::max (0.0f, 1.0f - b * b));
+        const float k = px * -b + py * a;
+
+        if (k < 0.0f)   return len2 (px, py) - r1;
+        if (k > a * h)  return len2 (px, py - h) - r2;
+        return px * a + py * b - r1;
     }
 
     /** What's painted on the panel round it (a slot, scale marks, a light ring and its glow). */
@@ -176,6 +208,8 @@ namespace
         float alpha = 0;     // the panel's own colour there (0: see-through)
         V3 emission;         // light it gives
         float emissionAlpha = 0;
+        V3 light;            // a soft light over all of it (a lamp's spill): as bright in a shadow as beside it
+        float lightAlpha = 0;
     };
 
     //==========================================================================
@@ -200,11 +234,26 @@ namespace
         float stepScale = 0.9f;                       // under 1 where the shape is bent (flutes, knurls)
         int maxSteps = 220;                           // a ray's steps (a big body takes more)
         float aoSize = 0;                             // how far round it its shadows in corners reach (0: by its size)
+
+        // A part of it is clear (Surface::clear: a glass knob): mapSolid is what's not, its
+        // surfaces say which they are, and the light it lets through falls on the panel.
+        bool hasClear = false;
+        float clearSize = 10;                         // the thickness its density is for (a knob: its radius)
+        float clearShadow = 0.5f;                     // how much of a solid's shadow the clear part casts
+        V3 clearLight;                                // the light it lets through onto the panel, in its colour
+
+        // A lamp inside it, seen glowing through its clear parts.
+        bool hasLamp = false;
+        V3 lampAt, lampColour;
+        float lampSize = 1;
     };
 
     //==========================================================================
     // A knob: a turned body (its foot, its skirt, its top a dome or a dish), its side fluted,
-    // knurled or ribbed, a cap set into its top, its pointer, a light ring on the panel.
+    // knurled or ribbed, a cap set into its top, its pointer, a light ring on the panel. Its
+    // form: round, a pointer (a beak to its value), lobed, or with flat sides; a bar across its
+    // top to turn it by. Of glass, gel or frosted glass it's seen through (a hub inside it); a
+    // lamp inside it glows through that and spills on the panel; its pointer may be a light.
     struct KnobScene final : Scene
     {
         float R, H, Rt, e, Rs = 0, Hs = 0, bev = 0;
@@ -215,9 +264,23 @@ namespace
         float turnFrom, turnTo, current;   // degrees
         float ringIn = 0, ringOut = 0;
         int ringSegments;
-        Surface body, skirtSurface, capSurface, pointerSurface;
+        Surface body, skirtSurface, capSurface, pointerSurface, hubSurface;
         V3 ringColour;
         float domeR = 0, domeY = 0, dishR = 0, dishY = 0;
+
+        // Its form: 0 round, 1 a pointer (its beak), 2 lobed, 3 flat sides; a bar across its top.
+        int form = 0;
+        float beakL = 0, beakA = 0, beakB = 0, beakH = 1, beakDrop = 0, beakCos = 1, beakLift = 0, beakLean = 0, beakJoin = 0;
+        float lobeN = 5, lobeD = 0;
+        float sideHalf = 0.5f, sideSeg = 1, sideCircle = 1;
+        bool bar = false;
+        float barW = 0, barL = 0, barH = 0, barTaper = 0;
+
+        // Seen through, and the hub inside; the lamp; the pointer's light.
+        bool clearBody = false, hub = false, lamp = false;
+        float hubR = 0, hubH = 0;
+        float lampLevel = 0, lampSpill = 0, pointerGlow = 0;
+        V3 lampLight, pointerLight;
 
         KnobScene (const Model3D& m, float W, float Hc, float t)
         {
@@ -238,16 +301,53 @@ namespace
                 bev = (Rs - R * 0.92f) * m.number ("skirtBevel") * 0.01f;
             }
 
-            grip = m.choice ("grip");
+            form = m.choice ("form");
+
+            if (form == 1)
+            {
+                beakL = std::max (R * 0.2f, R * m.number ("beakLength") * 0.01f);
+                beakB = juce::jlimit (0.6f, beakL * 0.45f, R * m.number ("beakWidth") * 0.01f * 0.5f);
+                beakH = std::max (1.0f, beakL - beakB);                     // from the middle to its tip's round end
+                beakA = std::max (beakB, std::min (Rt * 0.72f, beakB + beakH * 0.92f));
+                beakDrop = H * m.number ("beakDrop") * 0.01f;
+                beakCos = 1.0f / std::sqrt (1.0f + (beakDrop / beakL) * (beakDrop / beakL));
+                beakLift = std::max (0.0f, (H - beakDrop) - std::max (2.0f, H * 0.3f));   // its underside, off the panel at its tip
+                beakLean = std::min (beakB * 0.6f, R * 0.06f);
+                beakJoin = juce::jlimit (0.5f, 1.2f, e * 0.3f);                           // how softly it runs into the body
+            }
+            else if (form == 2)
+            {
+                lobeN = std::round (m.number ("lobes"));
+                lobeD = R * m.number ("lobeDepth") * 0.01f;
+            }
+            else if (form == 3)
+            {
+                sideSeg = 2.0f * pi / std::round (m.number ("sides"));
+                sideHalf = sideSeg * 0.5f;
+                // Its corners rounded: cut by a circle between the one through them and the one inside its sides.
+                sideCircle = 1.0f / mixf (1.0f, std::cos (sideHalf), m.number ("cornerRound") * 0.01f);
+            }
+
+            grip = form == 0 ? m.choice ("grip") : 0;
             gn = std::round (m.number ("gripCount"));
             gd = m.number ("gripDepth") * 0.01f * R;
+
+            bar = m.flag ("bar");
+
+            if (bar)
+            {
+                barW = 2.0f * Rt * m.number ("barWidth") * 0.01f;
+                barL = 2.0f * Rt * m.number ("barLength") * 0.01f;
+                barH = std::max (1.0f, R * m.number ("barHeight") * 0.01f);
+                barTaper = m.number ("barTaper") * 0.01f;
+            }
 
             cap = m.flag ("cap");
             capGroove = m.flag ("capGroove");
             rc = (Rt - e * 0.6f) * m.number ("capDiameter") * 0.01f;
 
             pointer = m.choice ("pointer");
-            pl = (Rt - e * 0.5f) * m.number ("pointerLength") * 0.01f;
+            pl = (form == 1 ? beakL * 0.8f : Rt - e * 0.5f) * m.number ("pointerLength") * 0.01f;
             pw = std::max (0.8f, Rt * m.number ("pointerWidth") * 0.01f);
             py = Rt * m.number ("pointerY") * 0.01f;   // towards the edge (+) or the centre (-)
             skirtLine = skirt && m.flag ("skirtLine") && pointer != 0;
@@ -270,6 +370,16 @@ namespace
             capSurface = surfaceOf (m.choice ("capMaterial"), m.colour ("capColour"));
             pointerSurface = surfaceOf (1, m.colour ("pointerColour"));
             pointerSurface.coat = 0.3f;
+            hubSurface = surfaceOf (6, juce::Colour (0xffc2c5ca));
+
+            // The pointer as a light: it shines, and lights the top round it.
+            pointerGlow = pointer != 0 ? m.number ("pointerGlow") * 0.01f : 0.0f;
+
+            if (pointerGlow > 0.0f)
+            {
+                pointerLight = linear (m.colour ("pointerColour"));
+                pointerSurface.emission = pointerLight * (0.5f + 3.0f * pointerGlow) + V3 { 0.25f, 0.25f, 0.25f } * pointerGlow;
+            }
 
             // The dome's and the dish's spheres.
             const float rTop = std::max (1.0f, Rt - e);
@@ -287,9 +397,65 @@ namespace
                 dishY = H + dishR - td;
             }
 
-            extentX = extentZ = std::max (std::max (R, Rs), ring ? ringOut * 1.4f : 0.0f) + 2.0f;
-            top = H + (topKind == 1 ? td : 0.0f) + (pointer == 4 ? 2.0f : 0.0f) + 1.0f;
+            // Seen through: a hub inside it (kept inside: under a dish, within its lobes).
+            clearBody = body.clear > 0.0f;
+
+            if (clearBody && m.flag ("hub"))
+            {
+                hubR = std::max (1.2f, std::min (Rt, R - lobeD) * 0.3f);
+                hubH = std::min (H * 0.6f, H - (topKind == 2 ? td : 0.0f) - H * 0.18f);
+                hub = hubH > H * 0.12f;
+            }
+
+            // The lamp inside: as bright as it's set, or with its value.
+            lamp = m.flag ("lamp");
+
+            if (lamp)
+            {
+                lampLevel = m.number ("lampPower") * 0.01f * (m.choice ("lampWith") == 1 ? 0.08f + 0.92f * t : 1.0f);
+                lampSpill = m.number ("lampSpill") * 0.01f;
+                lampLight = linear (m.colour ("lampColour"));
+
+                if (hub)   // seen through the body: the hub glows, the lamp's bulb
+                    hubSurface.emission = lampLight * (lampLevel * 1.5f);
+            }
+
+            hasClear = clearBody;
+
+            if (clearBody)
+            {
+                clearSize = R;
+                clearShadow = clamp01 (0.3f + 0.12f * body.density + 0.4f * body.frost);
+                const float brightest = std::max (0.05f, std::max (body.albedo.x, std::max (body.albedo.y, body.albedo.z)));
+                clearLight = body.albedo * ((1.0f - body.frost) / brightest);   // (its colour: what its shadow is tinted with)
+
+                hasLamp = lamp;
+                lampAt = { 0.0f, std::max (1.0f, H * 0.3f), 0.0f };
+                lampColour = lampLight * lampLevel;
+                lampSize = R * 0.3f;
+            }
+
+            // (a lamp's spill on the panel isn't part of it: it falls in the room round its canvas, as its shadow does)
+            extentX = extentZ = std::max (std::max (std::max (R, Rs), ring ? ringOut * 1.4f : 0.0f),
+                                          std::max (beakL, bar ? barL * 0.5f : 0.0f)) + 2.0f;
+            top = H + (topKind == 1 ? td : 0.0f) + (pointer == 4 ? 2.0f : 0.0f) + (bar ? barH : 0.0f) + 1.0f;
             stepScale = grip == 0 ? 0.9f : 0.6f;
+
+            // The bent forms: steps as short as they're bent.
+            if (form == 1 || bar)
+                stepScale = std::min (stepScale, 0.6f);
+
+            if (form == 2)
+            {
+                const float bend = lobeD * 0.8f * lobeN / std::max (1.0f, R - lobeD);
+                stepScale = std::max (0.2f, 0.85f / std::sqrt (1.0f + bend * bend));
+            }
+
+            if (form == 3)
+                stepScale = 0.85f * std::cos (sideHalf);
+
+            if (stepScale < 0.6f)
+                maxSteps = juce::roundToInt (220.0f * 0.6f / stepScale);
         }
 
         V3 toObject (V3 p) const
@@ -305,13 +471,108 @@ namespace
             return H;
         }
 
-        float map (V3 wp, int& part) const override
+        /** A beak's top, zf towards its tip: sloping down to it (a little under the round top
+            where it's within it, so the two never run together into a bulge). */
+        float beakTopAt (float zf) const
         {
-            const V3 p = toObject (wp);
-            const float r = len2 (p.x, p.z);
+            return H - beakJoin - 0.1f - beakDrop * clamp01 (zf / beakL);
+        }
 
-            // The body: a trapezoid turned round its axis, its top edge rounded.
-            float d = sdTrapezoid (r, p.y - H * 0.5f, R - e, Rt - e, H * 0.5f - e) - e;
+        /** A pointer's top along its line (z: -z towards its tip): the round top and its rounded
+            edge, then the beak past it. */
+        float beakLineTop (float z) const
+        {
+            const float az = std::abs (z);
+            float y = beakTopAt (-z);
+
+            if (az < Rt)
+            {
+                const float out = std::max (0.0f, az - (Rt - e));
+                y = std::max (y, az < Rt - e ? topAt (az) : H - e + std::sqrt (std::max (0.0f, e * e - out * out)));
+            }
+
+            return y;
+        }
+
+        /** Its radius as its form has it: a round knob's own; a lobed one's further in between
+            its lobes (one of them at 12 o'clock); one with flat sides: further in along each
+            side (a corner at 12 o'clock). */
+        float radiusOf (V3 p, float r) const
+        {
+            if (form == 2)
+            {
+                const float dip = 0.5f - 0.5f * std::cos (lobeN * (std::atan2 (p.z, p.x) + pi * 0.5f));
+                return r + lobeD * std::pow (dip, 1.6f) * smoothstep (0.0f, R * 0.35f, r);
+            }
+
+            if (form == 3)
+            {
+                float a = std::atan2 (p.z, p.x) + pi * 0.5f;
+                a -= sideSeg * std::floor (a / sideSeg + 0.5f);   // from the nearest corner
+                return smax (r * std::cos (sideHalf - std::abs (a)) / std::cos (sideHalf), r * sideCircle, R * 0.04f);
+            }
+
+            return r;
+        }
+
+        /** A pointer's beak: round at the middle, narrowing to its tip, its top sloping down
+            to it, its underside rising off the panel. */
+        float beakDistance (V3 p) const
+        {
+            const float zf = -p.z;
+            const float up = clamp01 (p.y / H);
+            const float d2 = sdUnevenCapsule (p.x, zf, beakA, beakB, beakH) - (1.0f - up) * beakLean;
+            const float eb = std::max (0.4f, std::min (e, beakB * 0.8f));
+            const float under = beakLift * smoothstep (R * 0.7f, beakL, zf);
+            const float wx = d2 + eb, wy = std::max ((p.y - beakTopAt (zf)) * beakCos, under - p.y) + eb;
+            return std::min (std::max (wx, wy), 0.0f) + len2 (std::max (wx, 0.0f), std::max (wy, 0.0f)) - eb;
+        }
+
+        /** The bar across its top, along its pointer: narrower at its top than at its foot. */
+        float barDistance (V3 p) const
+        {
+            const float hw = barW * 0.5f * (1.0f - barTaper * clamp01 ((p.y - H) / barH));
+            const float d2 = sdRoundRect (p.x, p.z, hw, barL * 0.5f, std::min (hw, barL * 0.5f) * 0.6f);
+            return extrude (d2, p.y, H * 0.4f, H + barH, std::min (barH * 0.35f, hw * 0.6f));
+        }
+
+        /** The pointer cut in or standing up: its box along -z (12 o'clock before it turns),
+            and how high p is over the top there (a bar's top; a beak's, sloping with it). */
+        void pointerBox (V3 p, float& box, float& over, float& depth) const
+        {
+            const float zc = -(pl * 0.5f + pl * 0.2f) - py, hl = pl * 0.45f;
+            const float bx = std::abs (p.x) - pw * 0.5f, bz = std::abs (p.z - zc) - hl;
+            box = len2 (std::max (bx, 0.0f), std::max (bz, 0.0f)) + std::min (std::max (bx, bz), 0.0f);
+            depth = std::max (0.8f, Rt * 0.05f);
+            over = p.y - (bar ? H + barH : (form == 1 ? beakLineTop (p.z) : topAt (std::abs (zc))));
+        }
+
+        float ridgeDistance (V3 p) const
+        {
+            float box, over, depth;
+            pointerBox (p, box, over, depth);
+            return extrude (box, over, -2.0f, depth, std::min (pw * 0.4f, depth * 0.5f));
+        }
+
+        /** The skirt: its foot, sloping to its rim. */
+        float skirtDistance (float r, float y) const
+        {
+            const float er = std::min (1.2f, Hs * 0.3f);
+            return sdTrapezoid (r, y - Hs * 0.5f, Rs - er, std::max (R * 0.5f, Rs - bev - er), Hs * 0.5f - er) - er;
+        }
+
+        float hubDistance (float r, float y) const
+        {
+            return extrude (r - hubR, y, -2.0f, hubH, std::min (1.0f, hubR * 0.3f));
+        }
+
+        /** The body (p: turned with it), everything of it but a pointer standing up and the skirt. */
+        float bodyDistance (V3 p, float r) const
+        {
+            const float re = radiusOf (p, r);
+
+            // A trapezoid turned round its axis, its top edge rounded.
+            float d = sdTrapezoid (re, p.y - H * 0.5f, R - e, Rt - e, H * 0.5f - e) - e;
 
             // Its grip, on its side (between the skirt and the top's rounding).
             if (grip != 0 && gd > 0.01f)
@@ -340,51 +601,58 @@ namespace
             // Its top: a dome on it, or a dish in it.
             if (domeR > 0)
             {
-                const float dome = std::max (len2 (r, p.y - domeY) - domeR, r - (Rt - e * 0.7f));
+                const float dome = std::max (len2 (r, p.y - domeY) - domeR, re - (Rt - e * 0.7f));
                 d = smin (d, std::max (dome, -p.y + H * 0.5f), std::max (0.5f, e * 0.5f));
             }
 
             if (dishR > 0)
                 d = smax (d, -(len2 (r, p.y - dishY) - dishR), 0.6f);
 
+            // A pointer's beak; a bar across its top.
+            if (form == 1)
+                d = smin (d, beakDistance (p), beakJoin);
+
+            if (bar)
+                d = smin (d, barDistance (p), std::max (0.5f, e * 0.4f));
+
             // A groove round the cap.
             if (cap && capGroove)
                 d = smax (d, -(len2 (r - rc, p.y - topAt (rc)) - std::max (0.6f, Rt * 0.025f)), 0.3f);
 
-            // The pointer: cut in, or standing up, along -z (12 o'clock before it turns).
-            if (pointer == 3 || pointer == 4)
+            // The pointer cut in.
+            if (pointer == 3)
             {
-                const float zc = -(pl * 0.5f + pl * 0.2f) - py, hl = pl * 0.45f;
-                const float yt = topAt (std::abs (zc));
-                const float depth = std::max (0.8f, Rt * 0.05f);
-                const float bx = std::abs (p.x) - pw * 0.5f, bz = std::abs (p.z - zc) - hl;
+                float box, over, depth;
+                pointerBox (p, box, over, depth);
+                d = smax (d, -std::max (box, std::abs (over) - depth), 0.4f);
+            }
 
-                if (pointer == 3)
-                {
-                    const float by = std::abs (p.y - yt) - depth;
-                    const float box = len2 (std::max (bx, 0.0f), std::max (bz, 0.0f)) + std::min (std::max (bx, bz), 0.0f);
-                    d = smax (d, -std::max (box, by), 0.4f);
-                }
-                else
-                {
-                    const float ridge = extrude (len2 (std::max (bx, 0.0f), std::max (bz, 0.0f)) + std::min (std::max (bx, bz), 0.0f) - 0.0f,
-                                                 p.y, yt - 2.0f, yt + depth, std::min (pw * 0.4f, depth * 0.5f));
+            return d;
+        }
 
-                    if (ridge < d)
-                    {
-                        part = 2;
-                        return smin (d, ridge, 0.4f);
-                    }
+        float map (V3 wp, int& part) const override
+        {
+            const V3 p = toObject (wp);
+            const float r = len2 (p.x, p.z);
+            float d = bodyDistance (p, r);
+
+            // The pointer standing up.
+            if (pointer == 4)
+            {
+                const float ridge = ridgeDistance (p);
+
+                if (ridge < d)
+                {
+                    part = 2;
+                    return smin (d, ridge, 0.4f);
                 }
             }
 
             part = 0;
 
-            // The skirt: its foot, sloping to its rim.
             if (skirt)
             {
-                const float er = std::min (1.2f, Hs * 0.3f);
-                const float ds = sdTrapezoid (r, p.y - Hs * 0.5f, Rs - er, std::max (R * 0.5f, Rs - bev - er), Hs * 0.5f - er) - er;
+                const float ds = skirtDistance (r, p.y);
 
                 if (ds < d)
                     part = 1;
@@ -395,26 +663,88 @@ namespace
             return d;
         }
 
+        /** A clear body: what isn't (its skirt, a pointer standing up, the hub inside it). */
+        float mapSolid (V3 wp, int& part) const override
+        {
+            if (! clearBody)
+                return map (wp, part);
+
+            const V3 p = toObject (wp);
+            const float r = len2 (p.x, p.z);
+            float d = 1.0e6f;
+            part = 0;
+
+            if (skirt)
+            {
+                d = skirtDistance (r, p.y);
+                part = 1;
+            }
+
+            if (pointer == 4)
+                if (const float ridge = ridgeDistance (p); ridge < d)
+                {
+                    d = ridge;
+                    part = 2;
+                }
+
+            if (hub)
+                if (const float dh = hubDistance (r, p.y); dh < d)
+                {
+                    d = dh;
+                    part = 3;
+                }
+
+            return d;
+        }
+
         Surface shade (V3 wp, V3 n, int part) const override
         {
             const V3 p = toObject (wp);
             const float r = len2 (p.x, p.z);
             const float upness = n.y;
-            Surface s = part == 1 ? skirtSurface : (part == 2 ? pointerSurface : body);
+            Surface s = part == 1 ? skirtSurface : (part == 2 ? pointerSurface : (part == 3 ? hubSurface : body));
 
-            if (part == 0 && cap && r < rc && upness > 0.5f && p.y > H * 0.5f)
+            if (part == 0 && cap && r < rc && upness > 0.5f && p.y > H * 0.5f && ! (bar && p.y > H + barH * 0.5f))
+            {
                 s = capSurface;
 
+                // A lens set into a body that isn't clear: dark glass over what's under it, lit
+                // by the lamp inside (brightest in its middle).
+                if (s.clear > 0.0f && ! clearBody)
+                {
+                    const float brightest = std::max (0.05f, std::max (s.albedo.x, std::max (s.albedo.y, s.albedo.z)));
+                    const V3 tint = s.albedo * (1.0f / brightest);
+                    s.rough = 0.06f + 0.4f * s.frost;
+                    s.coat = 1.0f - 0.6f * s.frost;
+                    s.albedo = s.albedo * (0.2f + 0.5f * s.frost);
+                    s.clear = 0.0f;
+
+                    if (lamp)
+                        s.emission = lampLight * tint * (lampLevel * (1.6f - 0.95f * smoothstep (0.0f, rc, r) * (1.0f - s.frost)));
+                }
+            }
+
             // The pointer painted on the top (a line or a dot), or filling its groove.
-            if (part == 0 && upness > 0.45f && p.y > H * 0.5f)
+            if (part == 0 && upness > (form == 1 ? 0.3f : 0.45f) && p.y > (form == 1 ? (H - beakDrop) * 0.5f : H * 0.5f))
             {
                 const float pz = p.z + py;   // (moved along its line)
-                const bool onLine = (pointer == 1 || pointer == 3) && std::abs (p.x) < pw * 0.5f && pz < -pl * 0.2f && pz > -(pl + pl * 0.2f) * 0.95f;
+                const float lineFrom = -pl * 0.2f, lineTo = -(pl + pl * 0.2f) * 0.95f;
+                const bool onLine = (pointer == 1 || pointer == 3) && std::abs (p.x) < pw * 0.5f && pz < lineFrom && pz > lineTo;
                 const float dotZ = -pl * 0.8f - py;
                 const bool onDot = pointer == 2 && len2 (p.x, p.z - dotZ) < pw * 0.9f;
 
                 if (onLine || onDot)
+                {
                     s = pointerSurface;
+                }
+                else if (pointerGlow > 0.0f)
+                {
+                    // Lit: its light on the top round it.
+                    const float away = pointer == 2 ? len2 (p.x, p.z - dotZ) - pw * 0.9f
+                                                    : len2 (std::max (0.0f, std::abs (p.x) - pw * 0.5f),
+                                                            std::max (0.0f, std::max (pz - lineFrom, lineTo - pz)));
+                    s.emission += pointerLight * (0.6f * pointerGlow * std::exp (-std::max (0.0f, away) / (pw * 1.3f)));
+                }
             }
 
             if (part == 1 && skirtLine && std::abs (p.x) < pw * 0.5f && p.z < -R * 0.95f && upness > 0.2f)
@@ -446,10 +776,25 @@ namespace
 
         void ground (float x, float z, Paint& paint) const override
         {
+            const float r = len2 (x, z);
+
+            // The lamp's light on the panel: under it (seen through a clear body), and a soft
+            // spill round its foot, the same all the way round.
+            if (lamp && lampSpill > 0.0f)
+            {
+                const float reach = R * (0.1f + 0.4f * lampSpill);
+                const float g = lampLevel * (0.12f + 0.5f * lampSpill) * std::exp (-std::max (0.0f, r - std::max (R, Rs) * 0.95f) / reach);
+
+                if (g > 0.004f)
+                {
+                    paint.light = lampLight * 1.15f;
+                    paint.lightAlpha = clamp01 (g);
+                }
+            }
+
             if (! ring)
                 return;
 
-            const float r = len2 (x, z);
             const float w = ringOut - ringIn;
 
             if (r < ringIn - w * 2.0f || r > ringOut + w * 2.5f)
@@ -496,13 +841,17 @@ namespace
                 return;
             }
 
-            // The glow round what's lit.
+            // The glow round what's lit (over the lamp's where it's the brighter).
             if (lit && a >= lo - 3.0f && a <= hi + 3.0f)
             {
                 const float dist = r < ringIn ? ringIn - r : (r > ringOut ? r - ringOut : 0.0f);
                 const float g = 0.55f * std::exp (-dist / std::max (1.0f, w * 0.7f));
-                paint.emission = ringColour * 1.6f;
-                paint.emissionAlpha = std::max (paint.emissionAlpha, g);
+
+                if (g > paint.emissionAlpha)
+                {
+                    paint.emission = ringColour * 1.6f;
+                    paint.emissionAlpha = g;
+                }
             }
         }
     };
@@ -516,6 +865,13 @@ namespace
         int topShape, light, lightPlace;
         float td, lightOff;
         bool on, bezel;
+
+        // The lit part as a real one: a lens (1 a dome: an LED in its collar, or the cap itself a
+        // lit lens; 2 a faceted jewel), the light it throws round it, and whether it's lit now
+        // (while it's on; or, a bypass switch's, while it's off).
+        int lens = 0;
+        bool lit = false, ledStands = false;
+        float lensR = 0, glowAmount = 0, ledX = 0, ledZ = 0;
         Surface cap, bezelSurface;
         V3 lightColour, labelColour;
         float domeR = 0, domeY = 0, dishR = 0, dishY = 0;
@@ -574,6 +930,15 @@ namespace
             lightColour = linear (m.colour ("lightColour"));
             lightOff = m.number ("lightOff") * 0.01f;
 
+            lens = light == 1 || light == 4 ? m.choice ("lens") : 0;
+            lit = on != (light != 0 && m.choice ("lightWhen") == 1);
+            glowAmount = light != 0 ? m.number ("glow") * 0.01f : 0.0f;
+            const float dotSize = m.number ("lensSize");
+            lensR = small * (dotSize == 13.0f ? 0.13f : dotSize * 0.01f);
+            ledX = lightPlace == 2 ? -a * 0.58f : 0.0f;
+            ledZ = lightPlace == 0 ? -b * 0.58f : 0.0f;
+            ledStands = light == 1 && lens != 0;
+
             cap = surfaceOf (m.choice ("material"), m.colour ("colour"));
             bezelSurface = surfaceOf (m.choice ("bezelMaterial"), m.colour ("bezelColour"));
             labelColour = linear (m.colour ("labelColour"));
@@ -599,10 +964,59 @@ namespace
                         label[(size_t) y * (size_t) labelW + (size_t) x] = (float) *data.getPixelPointer (x, y) / 255.0f;
             }
 
-            extentX = a + g + bw + (light == 3 ? small * 0.5f : 0.0f) + 2.0f;
-            extentZ = b + g + bw + (light == 3 ? small * 0.5f : 0.0f) + 2.0f;
-            top = h + std::max (0.0f, td) + 1.0f;
+            extentX = a + g + bw + (light == 3 ? small * 0.5f : 0.0f) + 2.0f;   // (its glow on the panel isn't part of it: it falls
+            extentZ = b + g + bw + (light == 3 ? small * 0.5f : 0.0f) + 2.0f;   // in the room round its canvas, as its shadow does)
+            top = h + std::max (0.0f, td) + (ledStands ? lensR : 0.0f) + 1.0f;
             stepScale = 0.9f;
+        }
+
+        /** The cap's top where an LED stands on it (r from the cap's middle). */
+        float capTopAt (float r) const
+        {
+            if (domeR > 0) return std::min (h + td, domeY + std::sqrt (std::max (0.0f, domeR * domeR - r * r)));
+            if (dishR > 0) return std::min (h, dishY - std::sqrt (std::max (0.0f, dishR * dishR - r * r)));
+            return h;
+        }
+
+        /** An LED standing out of the cap: its domed lens (part 2) in a low collar (part 3). */
+        float ledDistance (V3 p, int& part) const
+        {
+            const float y = p.y - yo, r = len2 (p.x - ledX, p.z - ledZ), base = capTopAt (len2 (ledX, ledZ));
+            const float rise = lensR * 0.8f, ball = (lensR * lensR + rise * rise) / (2.0f * rise);
+            const float dome = std::max (len2 (r, y - (base + rise - ball)) - ball, base - 1.0f - y);
+            const float collar = extrude (std::abs (r - lensR * 1.2f) - lensR * 0.2f, y, base - 1.0f, base + lensR * 0.3f, lensR * 0.1f);
+            part = dome < collar ? 2 : 3;
+            return std::min (dome, collar);
+        }
+
+        /** A lens, k from its rim (0) to its middle (1), at th round it: lit, hot in its middle;
+            off, dark in its colour. A jewel's facets catch the light in turn. */
+        Surface lensSurface (float k, float th) const
+        {
+            auto s = surfaceOf (0, juce::Colours::black);
+            s.rough = 0.08f;
+            s.coat = 1.0f;
+            float facet = 1.0f;
+
+            if (lens == 2)
+            {
+                const float f = th * 12.0f / (2.0f * pi) + (k > 0.55f ? 0.5f : 0.0f);
+                const float across = std::abs (f - std::floor (f) - 0.5f) * 2.0f;      // 0 at a facet's middle, 1 at its edge
+                facet = (0.74f + 0.42f * (1.0f - across)) * (across > 0.9f || std::abs (k - 0.55f) < 0.035f ? 0.6f : 1.0f);
+            }
+
+            if (lit)
+            {
+                s.albedo = lightColour * 0.5f;
+                s.emission = (lightColour * (0.55f + 1.9f * k) + V3 { 1, 1, 1 } * (0.8f * k * k * k)) * facet;
+            }
+            else
+            {
+                s.albedo = lightColour * ((0.045f + 0.5f * lightOff) * facet);
+                s.emission = lightColour * (lightOff * 0.3f * k * facet);
+            }
+
+            return s;
         }
 
         float capDistance (V3 p) const
@@ -627,6 +1041,17 @@ namespace
             float d = capDistance (p);
             part = 0;
 
+            if (ledStands)
+            {
+                int which = 0;
+
+                if (const float led = ledDistance (p, which); led < d)
+                {
+                    d = led;
+                    part = which;
+                }
+            }
+
             if (bezel)
             {
                 const float outer = sdRoundRect (p.x, p.z, a + g + bw, b + g + bw, c + g + bw);
@@ -648,9 +1073,7 @@ namespace
 
             if (light == 1)
             {
-                const float lx = lightPlace == 2 ? -a * 0.58f : 0.0f;
-                const float lz = lightPlace == 0 ? -b * 0.58f : 0.0f;
-                return len2 (x - lx, z - lz) < small * 0.13f;
+                return ! ledStands && len2 (x - ledX, z - ledZ) < lensR;   // (an LED standing out is a part of its own)
             }
 
             if (light == 2)
@@ -666,8 +1089,22 @@ namespace
                 auto s = bezelSurface;
 
                 if (s.aniso == 1) s.tangent = normalise (V3 { -p.z, 0, p.x });
+
+                if (lit && glowAmount > 0.0f && light == 4)   // the lit cap's light on its bezel
+                    s.emission = lightColour * (glowAmount * 0.22f);
+
                 return s;
             }
+
+            // An LED standing out of the cap: its lens, its collar.
+            if (part == 2)
+            {
+                const float r = len2 (p.x - ledX, p.z - ledZ) / std::max (0.1f, lensR);
+                return lensSurface (clamp01 (1.0f - r * r), std::atan2 (p.z - ledZ, p.x - ledX));
+            }
+
+            if (part == 3)
+                return surfaceOf (7, juce::Colour (0xffd4d7dc));
 
             auto s = cap;
             const bool onTop = n.y > 0.55f && p.y - yo > h * 0.4f;
@@ -676,17 +1113,29 @@ namespace
 
             // The whole cap lit (backlit, see-through plastic). Off, its colour shows as much as
             // "Off, it shows" says (from a dark cap at 0 to the tinted plastic from 30 up).
-            if (light == 4)
+            if (light == 4 && lens != 0)
             {
-                s.albedo = mixv (s.albedo, lightColour, on ? 0.6f : 0.6f * juce::jmin (1.0f, lightOff / 0.3f));
-                s.emission = lightColour * (on ? 1.35f : lightOff * 0.6f);
+                // ...the cap itself a lens: hot in its middle, dark and deep in its colour at its rim.
+                const float in = clamp01 (-sdRoundRect (p.x, p.z, a, b, c) / (std::min (a, b) * 0.85f));
+                s = lensSurface (in * (2.0f - in) * (n.y > 0.3f ? 1.0f : 0.35f), std::atan2 (p.z, p.x));
+            }
+            else if (light == 4)
+            {
+                s.albedo = mixv (s.albedo, lightColour, lit ? 0.6f : 0.6f * juce::jmin (1.0f, lightOff / 0.3f));
+                s.emission = lightColour * (lit ? 1.35f : lightOff * 0.6f);
             }
 
             if (onTop && inLamp (p.x, p.z))
             {
                 s = surfaceOf (0, juce::Colours::black);
                 s.albedo = lightColour * 0.25f;
-                s.emission = lightColour * (on ? 2.8f : lightOff * 0.9f) + (on ? V3 { 0.4f, 0.4f, 0.4f } : V3 {});
+                s.emission = lightColour * (lit ? 2.8f : lightOff * 0.9f) + (lit ? V3 { 0.4f, 0.4f, 0.4f } : V3 {});
+            }
+            else if (onTop && lit && glowAmount > 0.0f && light == 1)
+            {
+                // An LED's (a dot's) light on the cap round it.
+                const float away = std::max (0.0f, len2 (p.x - ledX, p.z - ledZ) - lensR);
+                s.emission += lightColour * (glowAmount * 0.5f * std::exp (-away / (lensR * 0.9f)));
             }
 
             // The label printed on its top.
@@ -709,18 +1158,33 @@ namespace
 
         void ground (float x, float z, Paint& paint) const override
         {
+            const float small = std::min (a, b);
+
+            // Lit, its light on the panel round it: the same all the way round (a lit cap's more
+            // than an LED's, which is up on the cap).
+            if (lit && glowAmount > 0.0f)
+            {
+                const float away = std::max (0.0f, sdRoundRect (x, z, a + g + bw, b + g + bw, c + g + bw));
+                const float spill = glowAmount * (light == 4 ? 0.5f : 0.22f) * std::exp (-away / (small * (0.1f + 0.28f * glowAmount)));
+
+                if (spill > 0.004f)
+                {
+                    paint.light = lightColour * 1.15f;
+                    paint.lightAlpha = clamp01 (spill);
+                }
+            }
+
             if (light != 3)
                 return;
 
             // A ring of light on the panel round it.
-            const float small = std::min (a, b);
             const float inner = (bezel ? g + bw : g) + small * 0.06f, width = small * 0.12f;
             const float d = sdRoundRect (x, z, a + inner + width * 0.5f, b + inner + width * 0.5f, c + inner + width * 0.5f);
             const float band = clamp01 (0.5f + width * 0.5f - std::abs (d));
 
             if (band > 0.0f)
             {
-                if (on)
+                if (lit)
                 {
                     paint.emission = lightColour * 2.4f + V3 { 0.3f, 0.3f, 0.3f };
                     paint.emissionAlpha = band;
@@ -731,7 +1195,7 @@ namespace
                     paint.alpha = band * 0.85f;
                 }
             }
-            else if (on)
+            else if (lit)
             {
                 paint.emission = lightColour * 1.4f;
                 paint.emissionAlpha = 0.5f * std::exp (-(std::abs (d) - width * 0.5f) / std::max (1.0f, width));
@@ -1284,15 +1748,22 @@ namespace
         float map (V3 p, int& part) const        { return scene.map (p, part); }
         float mapSolid (V3 p, int& part) const   { return scene.mapSolid (p, part); }
 
-        V3 normalAt (V3 p, int onPart = -1) const
+        /** solid: of what isn't clear alone (a part seen inside a clear one). */
+        V3 normalAt (V3 p, int onPart = -1, bool solid = false) const
         {
             const float h = std::max (std::max (0.02f, pixel * 0.35f), onPart >= 0 ? scene.normalStep (onPart) : 0.0f);
             int part = 0;
             const V3 k1 { 1, -1, -1 }, k2 { -1, -1, 1 }, k3 { -1, 1, -1 }, k4 { 1, 1, 1 };
+
+            if (solid)
+                return normalise (k1 * mapSolid (p + k1 * h, part) + k2 * mapSolid (p + k2 * h, part)
+                                  + k3 * mapSolid (p + k3 * h, part) + k4 * mapSolid (p + k4 * h, part));
+
             return normalise (k1 * map (p + k1 * h, part) + k2 * map (p + k2 * h, part) + k3 * map (p + k3 * h, part) + k4 * map (p + k4 * h, part));
         }
 
-        float softShadow (V3 o, V3 d, float far) const
+        /** all: clear parts cast it too (what they take of the light is worked out from the two). */
+        float softShadow (V3 o, V3 d, float far, bool all = false) const
         {
             float res = 1.0f, t = 0.05f;
             int part = 0;
@@ -1300,7 +1771,7 @@ namespace
             // Its steps grow with how far it has gone, so a tall one's long shadow reaches its end.
             for (int i = 0; i < 64 && t < far; ++i)
             {
-                const float h = mapSolid (o + d * t, part);
+                const float h = all ? map (o + d * t, part) : mapSolid (o + d * t, part);
 
                 if (h < 0.002f)
                     return 0.0f;
@@ -1312,7 +1783,7 @@ namespace
             return clamp01 (res);
         }
 
-        float occlusion (V3 p, V3 n) const
+        float occlusion (V3 p, V3 n, bool solid = false) const
         {
             float occ = 0.0f, weight = 1.0f;
             int part = 0;
@@ -1321,7 +1792,7 @@ namespace
             for (int i = 1; i <= 5; ++i)
             {
                 const float h = size * (float) i / 5.0f;
-                occ += (h - map (p + n * h, part)) * weight;
+                occ += (h - (solid ? mapSolid (p + n * h, part) : map (p + n * h, part))) * weight;
                 weight *= 0.6f;
             }
 
@@ -1357,16 +1828,17 @@ namespace
             return true;
         }
 
-        V3 shadeSurface (V3 p, V3 d, int part) const
+        /** solid: a part seen inside a clear one (its normal and its corners' shadows are its own). */
+        V3 shadeSurface (V3 p, V3 d, int part, bool solid = false) const
         {
-            const V3 n = normalAt (p, part);
+            const V3 n = normalAt (p, part, solid);
             const auto s = scene.shade (p, n, part);
             const V3 v = -d;
             const V3 l = light.key;
             const float nl = std::max (0.0f, dot (n, l));
             const float nv = std::max (0.02f, dot (n, v));
             const float sh = nl > 0.0f ? softShadow (p + n * std::max (0.05f, pixel), light.shadowKey, scene.top * 6.0f) : 0.0f;
-            const float ao = occlusion (p, n);
+            const float ao = occlusion (p, n, solid);
 
             const V3 f0 = mixv (V3 { 0.04f, 0.04f, 0.04f }, s.albedo, s.metal);
             const V3 h = normalise (l + v);
@@ -1443,6 +1915,187 @@ namespace
             trace (o, d, false, colour, alpha);
         }
 
+        /** The panel at g: see-through, darkened by the shadow on it, painted where it's painted,
+            lit by what a clear part lets through. under: seen through a clear part standing on
+            it (which doesn't darken the corner at its own foot). */
+        void groundAt (V3 g, bool under, V3& colour, float& alpha) const
+        {
+            Paint paint;
+            scene.ground (g.x, g.z, paint);
+
+            float sh = softShadow (g + V3 { 0, 0.05f, 0 }, light.shadowKey, scene.top * 8.0f);
+            float through = 0.0f;   // of the light: what only a clear part is in the way of
+
+            if (scene.hasClear)
+            {
+                through = clamp01 (sh - softShadow (g + V3 { 0, 0.05f, 0 }, light.shadowKey, scene.top * 8.0f, true));
+                sh -= through * scene.clearShadow;
+            }
+
+            const float ao = occlusion (g, { 0, 1, 0 }, under);
+            const float dark = clamp01 ((1.0f - sh) * 0.75f + (1.0f - ao) * 0.6f) * shadowAlpha;
+
+            // Its own paint, lit and shadowed; then the shadow over what's under it.
+            const float lit = (0.25f + 0.75f * sh) * (0.55f + 0.45f * ao);
+            colour = paint.colour * (lit * light.keyPower * 0.45f);
+            alpha = paint.alpha;
+            colour = colour * (1.0f - dark * (1.0f - paint.alpha));
+            alpha = alpha + dark * (1.0f - alpha);
+
+            // Light it gives, over all of it.
+            if (paint.emissionAlpha > 0.0f)
+            {
+                colour = colour * (1.0f - paint.emissionAlpha) + paint.emission * paint.emissionAlpha;
+                alpha = alpha + paint.emissionAlpha * (1.0f - alpha);
+            }
+
+            // A clear part's shadow: lighter than a solid's (above), and faintly in its colour (a
+            // dark tint, never a light of its own); under the part itself, a little more of it.
+            if (through > 0.01f)
+                colour += scene.clearLight * (through * (under ? 0.2f : 0.05f));
+
+            // A lamp's spill: laid over it as the picture shows it (in the picture's own colours), so
+            // it's as bright in the shadow under it as beside it: the same all the way round.
+            if (paint.lightAlpha > 0.0f)
+            {
+                const float g = paint.lightAlpha, over = std::max (1.0e-4f, alpha + g * (1.0f - alpha));
+                auto mixed = [&] (float under, float lit) { return unToneMap ((toneMap (under) * alpha * (1.0f - g) + toneMap (lit) * g) / over); };
+                colour = { mixed (colour.x, paint.light.x), mixed (colour.y, paint.light.y), mixed (colour.z, paint.light.z) };
+                alpha = over;
+            }
+        }
+
+        static float brightness (V3 c)   { return 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z; }
+
+        /** A clear surface (glass, gel, frosted glass) met at hit, its normal n: what it reflects,
+            and what's seen through it. The light bends going in, loses along its way the colours
+            the glass hasn't, and comes to what's behind: a part inside it, the panel under it,
+            or out of its other side. Where it's thick the glass shows its own colour, and a lamp
+            inside it glows through it. */
+        void shadeClear (V3 hit, V3 d, V3 n, const Surface& s, V3& colour, float& alpha) const
+        {
+            const V3 v = -d;
+            const float nv = std::max (0.02f, dot (n, v));
+            const float rough = mixf (0.04f, 0.5f, s.frost);
+
+            // What it reflects: the key light's highlight and the studio, more at a glance.
+            const V3 l = light.key, h = normalise (l + v);
+            const float nl = std::max (0.0f, dot (n, l)), nh = std::max (0.0f, dot (n, h));
+            const float sh = nl > 0.0f ? softShadow (hit + n * std::max (0.05f, pixel), light.shadowKey, scene.top * 6.0f) : 0.0f;
+            const float spec = nl > 0.0f ? std::min (80.0f, ggx (nh, rough * rough) * smith (nv, nl, rough) / (4.0f * nv * std::max (0.01f, nl)) * nl) : 0.0f;
+            const float glance = 1.0f - nv;
+            const float fresnel = (0.08f + 0.92f * std::pow (glance, 3.5f)) * (1.0f - 0.5f * s.frost);
+            // (and the softbox overhead as a soft window on its top: what makes it read as glass, not as a painted disc)
+            const V3 mirrored = reflect (d, n);
+            const float window = std::pow (std::max (0.0f, dot (mirrored, light.box)), mixf (48.0f, 6.0f, s.frost)) * (0.3f - 0.18f * s.frost);
+            const V3 reflected = (V3 { 1, 1, 1 } * (spec * light.keyPower * sh) + light.env (mirrored, rough)) * fresnel + V3 { 1, 1, 1 } * window;
+
+            // Into it, bent.
+            const float eta = 1.0f / 1.5f;
+            const V3 in = normalise (d * eta + n * (eta * nv - std::sqrt (std::max (0.0f, 1.0f - eta * eta * (1.0f - nv * nv)))));
+
+            // Through it: to a part inside it, to the panel under it, or out of it.
+            const float eps = std::max (0.004f, pixel * 0.08f), least = std::max (0.12f, pixel * 0.4f);
+            const float far = 4.0f * (scene.extentX + scene.top);
+            const float toPanel = in.y < -1.0e-5f ? -hit.y / in.y : far;
+            float t = std::max (0.3f, pixel);
+            int part = 0, solidPart = 0;
+            enum { nothing, solid, panel, outside } met = nothing;
+
+            for (int i = 0; i < 200 && met == nothing; ++i)
+            {
+                if (t >= toPanel)   { t = toPanel; met = panel; break; }
+                if (t >= far)       break;
+
+                const V3 q = hit + in * t;
+                const float hs = mapSolid (q, solidPart);
+
+                if (hs < eps)
+                {
+                    met = solid;
+                    break;
+                }
+
+                const float hm = map (q, part);
+
+                if (hm > eps)
+                {
+                    met = outside;
+                    break;
+                }
+
+                t += std::max (least, std::min (-hm, hs) * scene.stepScale);
+            }
+
+            const V3 q = hit + in * t;
+            V3 behind;
+            float behindAlpha = 1.0f;
+
+            if (met == solid)
+            {
+                behind = shadeSurface (q, in, solidPart, true);
+            }
+            else if (met == panel)
+            {
+                groundAt (q, true, behind, behindAlpha);
+            }
+            else if (met == outside)
+            {
+                // Out of it, bent back; or kept in by its side (seen at a glance from inside):
+                // the studio mirrored there.
+                const V3 ne = normalAt (q);
+                const float ci = dot (in, ne), k = 1.0f - 2.25f * (1.0f - ci * ci);
+
+                if (ci > 0.0f && k < 0.0f)
+                    behind = light.env (reflect (in, ne), 0.2f) * 0.6f;
+                else
+                    trace (q + in * std::max (0.3f, pixel), ci > 0.0f ? normalise (in * 1.5f - ne * (1.5f * ci - std::sqrt (k))) : in,
+                           true, behind, behindAlpha);
+            }
+
+            // What the glass takes of the light along its way through.
+            const float thick = t / std::max (1.0f, scene.clearSize) * s.density;
+            const float milky = (1.0f - 0.75f * s.frost) * (1.0f - 0.45f * glance * glance * (1.0f - s.frost));   // (darker at a glance: its rim)
+            const V3 kept { std::exp (-thick * (1.0f - std::min (1.0f, s.albedo.x))) * milky,
+                            std::exp (-thick * (1.0f - std::min (1.0f, s.albedo.y))) * milky,
+                            std::exp (-thick * (1.0f - std::min (1.0f, s.albedo.z))) * milky };
+            const float keptAll = (kept.x + kept.y + kept.z) / 3.0f;
+
+            // Its own colour, lit from inside it: brighter on its side away from the light, where
+            // the light comes back out.
+            const float across = len2 (hit.x, hit.z) > 0.01f ? -(hit.x * l.x + hit.z * l.z) / (len2 (hit.x, hit.z) * std::max (0.05f, len2 (l.x, l.z))) : 0.0f;
+            const float lit = light.env (n, 1.0f).y * 1.1f + (0.5f + 0.5f * dot (n, l)) * light.keyPower * 0.3f;
+            V3 own = s.albedo * (lit * ((1.0f - keptAll) * 0.6f + s.frost * 0.55f) * (0.72f + 1.15f * std::max (0.0f, across))
+                                   * (1.0f - 0.6f * glance * glance));
+
+            // The lamp inside it: its light gathered along the way through, in the glass's colour.
+            if (scene.hasLamp)
+            {
+                const V3 toLamp = scene.lampAt - hit;
+                const float along = dot (toLamp, in);
+                const float size = std::max (0.5f, scene.lampSize);
+                const float reach = std::sqrt (size * size + std::max (0.0f, dot (toLamp, toLamp) - along * along));
+                const float gathered = size / reach * (std::atan ((t - along) / reach) - std::atan (-along / reach));
+                const float brightest = std::max (0.05f, std::max (s.albedo.x, std::max (s.albedo.y, s.albedo.z)));
+                const V3 tint = mixv (V3 { 1, 1, 1 }, s.albedo * (1.0f / brightest), 0.6f);
+                // (never so bright that it loses its colour or hides its pointer; dimmer at its rim)
+                V3 glow = scene.lampColour * tint * (gathered * 0.95f * (1.0f + s.frost) * (1.0f - 0.7f * glance * glance));
+                glow = glow * (1.0f / (1.0f + 0.7f * brightness (glow)));
+                own += glow;
+            }
+
+            own += s.emission;
+
+            // Together: what's reflected over what's seen through it.
+            const V3 seen = behind * kept * behindAlpha + own;
+            const float seenAlpha = clamp01 (behindAlpha * keptAll + (1.0f - keptAll) * 0.9f + s.frost * 0.5f + brightness (own) * 0.8f);
+            const float shine = clamp01 (brightness (reflected) * 1.5f);
+            const V3 all = reflected + seen * (1.0f - fresnel);
+
+            alpha = clamp01 (shine + (1.0f - shine) * seenAlpha);
+            colour = alpha > 1.0e-4f ? all * (1.0f / alpha) : V3 {};
+        }
+
         /** Along a ray: what it meets (solidOnly: through see-through parts), or the panel under it. */
         void trace (V3 o, V3 d, bool solidOnly, V3& colour, float& alpha) const
         {
@@ -1473,7 +2126,20 @@ namespace
             if (tHit > 0.0f && (tGround < 0.0f || tHit < tGround + 0.5f))
             {
                 const auto hit = o + d * tHit;
-                colour = shadeSurface (hit, d, part);
+
+                // A clear part (a glass knob): seen through.
+                if (scene.hasClear && ! solidOnly)
+                {
+                    const V3 n = normalAt (hit, part);
+
+                    if (const auto s = scene.shade (hit, n, part); s.clear > 0.0f)
+                    {
+                        shadeClear (hit, d, n, s, colour, alpha);
+                        return;
+                    }
+                }
+
+                colour = shadeSurface (hit, d, part, solidOnly && scene.hasClear);
                 alpha = 1.0f;
 
                 // Glass: its reflections over what's behind it, seen through it.
@@ -1495,28 +2161,13 @@ namespace
             if (tGround < 0.0f)
                 return;
 
-            // The panel: see-through, darkened by its shadow, painted where it's painted.
-            const V3 g = o + d * tGround;
-            Paint paint;
-            scene.ground (g.x, g.z, paint);
+            groundAt (o + d * tGround, solidOnly && scene.hasClear, colour, alpha);
+        }
 
-            const float sh = softShadow (g + V3 { 0, 0.05f, 0 }, light.shadowKey, scene.top * 8.0f);
-            const float ao = occlusion (g, { 0, 1, 0 });
-            const float dark = clamp01 ((1.0f - sh) * 0.75f + (1.0f - ao) * 0.6f) * shadowAlpha;
-
-            // Its own paint, lit and shadowed; then the shadow over what's under it.
-            const float lit = (0.25f + 0.75f * sh) * (0.55f + 0.45f * ao);
-            colour = paint.colour * (lit * light.keyPower * 0.45f);
-            alpha = paint.alpha;
-            colour = colour * (1.0f - dark * (1.0f - paint.alpha));
-            alpha = alpha + dark * (1.0f - alpha);
-
-            // Light it gives, over all of it.
-            if (paint.emissionAlpha > 0.0f)
-            {
-                colour = colour * (1.0f - paint.emissionAlpha) + paint.emission * paint.emissionAlpha;
-                alpha = alpha + paint.emissionAlpha * (1.0f - alpha);
-            }
+        /** What toneMap made v from. */
+        float unToneMap (float v) const
+        {
+            return -std::log (1.0f - std::pow (juce::jlimit (0.0f, 0.999f, v), 2.2f)) / (1.25f * light.exposure);
         }
 
         float toneMap (float v) const

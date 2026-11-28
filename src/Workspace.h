@@ -91,6 +91,12 @@ public:
     void setExportingPlugin (bool exporting);   // Export: plugin files are being built
     void setParameters (const juce::Array<ParamControl>& params);
     void setLayout (const GuiLayout& layout);
+
+    /** A protected plugin's Register button (the registration element): in Play, a click on it
+        runs onClicked (none: not protected, a click does nothing); registered on this computer,
+        Play hides it, as the plugin does. Edit UI always shows it, to style it. */
+    void setRegistration (std::function<void()> onClicked, bool isRegistered);
+
     const GuiLayout& getLayout() const noexcept   { return pluginView.canvas.getLayout(); }
 
     /** The GUI's programmed elements from the latest build (nullptr: none). */

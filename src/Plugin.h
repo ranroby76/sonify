@@ -11,6 +11,8 @@
 #include <memory>
 #include <vector>
 
+namespace juce { class DocumentWindow; }
+
 //==============================================================================
 /**
     A hosted plugin, whatever its format: a WCLAP (a CLAP plugin compiled to WebAssembly),
@@ -196,6 +198,17 @@ public:
     /** Native: shows the plugin's own window (made the first time), or hides it. */
     virtual bool showNativeScreen (const juce::String&)                   { return false; }
     virtual void hideNativeScreen()                                       {}
+
+    /** Native: the plugin's own window, made if it isn't yet but not shown, for the FX chain
+        (MainFxChain.cpp) to borrow what it shows. ownsContent and fitsContent say how the window
+        holds that (ResizableWindow::setContent's takeOwnership and resizeToFitWhenContentChangesSize),
+        so it's given back the same way. nullptr: its screen isn't a window Sonify draws in (a
+        native CLAP's, a web page) or it has none. Message thread. */
+    virtual juce::DocumentWindow* getScreenWindow (const juce::String&, bool& /*ownsContent*/, bool& /*fitsContent*/) { return nullptr; }
+
+    /** Native: true when what its window shows is drawn by the plugin itself (a VST3's editor):
+        it's made smaller by its own scale factor, not by drawing it smaller. */
+    virtual bool drawsOwnScreen() const noexcept                         { return false; }
 
     /** How late its output is behind its input, in samples (look-ahead, linear phase): the
         engine delays everything else to match (plugin delay compensation). Read on the message

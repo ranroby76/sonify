@@ -36,6 +36,7 @@ namespace zodiak
             graphs[(size_t) ch].makeDefault();
             resetMacros (ch);
             for (auto& s : sentNote[(size_t) ch]) s = -1;
+            for (auto& s : sentRoll[(size_t) ch]) s = -1;
             hostMidi[(size_t) ch].ensureSize (4096);
         }
     }
@@ -57,14 +58,18 @@ namespace zodiak
             graphs[(size_t) ch].prepare (sr, capacity, &playHead);
             gainL[(size_t) ch] = gainR[(size_t) ch] = 0.0f;
             for (auto& s : sentNote[(size_t) ch]) s = -1;
+            for (auto& s : sentRoll[(size_t) ch]) s = -1;
             chOut[(size_t) ch].setSize (2, capacity, false, true, false);
             chOut[(size_t) ch].clear();
+            chSend[(size_t) ch].setSize (2, capacity, false, true, false);
+            chSend[(size_t) ch].clear();
             lastLength[(size_t) ch] = 0;
         }
         masterFx.prepare (sr, capacity);
         mixBuf.setSize (2, capacity, false, true, false);
         sequencer.prepare (sr);
         playMidi.ensureSize (32768);
+        rollMidi.ensureSize (32768);
         alignLatency();
     }
 
@@ -202,23 +207,36 @@ namespace zodiak
     }
 
     //==========================================================================
-    //  PITCH: transpose and octave, kept per held key so its note-off finds it
+    //  PITCH: transpose and octave, and for the roll's notes the chord keyboard's
+    //  shift (a drums channel: none), kept per held key so its note-off finds it
     //==========================================================================
-    int Engine::sendNote (int ch, int note, int velocity) noexcept
+    int Engine::sendNote (int ch, int note, int velocity, bool fromRoll) noexcept
     {
+        auto& keys = fromRoll ? sentRoll[(size_t) ch] : sentNote[(size_t) ch];
         if (velocity > 0)
         {
             const auto& st = channels[(size_t) ch];
-            const int tr = (int) std::lround (st.chan[cpTranspose].load (std::memory_order_relaxed))
-                         + 12 * (int) std::lround (juce::jlimit (-3.0f, 3.0f, st.chan[cpOctave].load (std::memory_order_relaxed)));
-            const int sent = juce::jlimit (0, 127, note + tr);
-            sentNote[(size_t) ch][(size_t) note] = (int8_t) sent;
+            int tr = (int) std::lround (st.chan[cpTranspose].load (std::memory_order_relaxed))
+                   + 12 * (int) std::lround (juce::jlimit (-3.0f, 3.0f, st.chan[cpOctave].load (std::memory_order_relaxed)));
+            int sent = note + tr;
+            if (fromRoll && st.chan[cpDrums].load (std::memory_order_relaxed) < 0.5f)
+            {
+                const int low = chordLow(), shift = chordShift();
+                if (shift != 0 && sent >= low)
+                {
+                    sent += shift;
+                    if (sent < low)  sent += 12;      // never under the lowest key: the octave above
+                    if (sent > 127)  sent -= 12;
+                }
+            }
+            sent = juce::jlimit (0, 127, sent);
+            keys[(size_t) note] = (int8_t) sent;
             return sent;
         }
 
-        int sent = sentNote[(size_t) ch][(size_t) note];
+        int sent = keys[(size_t) note];
         if (sent < 0) sent = note;
-        sentNote[(size_t) ch][(size_t) note] = -1;
+        keys[(size_t) note] = -1;
         return sent;
     }
 
@@ -233,7 +251,7 @@ namespace zodiak
     }
 
     // A message for a channel: on its MIDI channel 1, the notes moved by its PITCH
-    void Engine::hostedMidi (int ch, const juce::MidiMessage& m, int frame) noexcept
+    void Engine::hostedMidi (int ch, const juce::MidiMessage& m, int frame, bool fromRoll) noexcept
     {
         auto& out = hostMidi[(size_t) ch];
         auto& st = channels[(size_t) ch];
@@ -243,10 +261,10 @@ namespace zodiak
             st.notes.fetch_add (1, std::memory_order_relaxed);
             graphs[(size_t) ch].noteOn();
             const auto vel = (juce::uint8) liftVelocity (m.getVelocity());
-            out.addEvent (juce::MidiMessage::noteOn (1, sendNote (ch, m.getNoteNumber(), vel), vel), frame);
+            out.addEvent (juce::MidiMessage::noteOn (1, sendNote (ch, m.getNoteNumber(), vel, fromRoll), vel), frame);
         }
         else if (m.isNoteOff())
-            out.addEvent (juce::MidiMessage::noteOff (1, sendNote (ch, m.getNoteNumber(), 0), m.getVelocity()), frame);
+            out.addEvent (juce::MidiMessage::noteOff (1, sendNote (ch, m.getNoteNumber(), 0, fromRoll), m.getVelocity()), frame);
         else if (m.isController() || m.isPitchWheel() || m.isChannelPressure() || m.isAftertouch() || m.isProgramChange())
         {
             auto copy = m;
@@ -459,7 +477,9 @@ namespace zodiak
             auto& g = graphs[(size_t) ch];
             if (g.lock.tryEnter()) { g.silence(); g.lock.exit(); }
             for (auto& s : sentNote[(size_t) ch]) s = -1;
+            for (auto& s : sentRoll[(size_t) ch]) s = -1;
             chOut[(size_t) ch].clear();
+            chSend[(size_t) ch].clear();
         }
     }
 
@@ -507,19 +527,21 @@ namespace zodiak
             const auto msg = meta.getMessage();
             if (! linkMidi (msg)) playMidi.addEvent (msg, juce::jmax (0, meta.samplePosition));
         }
-        sequencer.render (playMidi, tr, numSamples);
+        rollMidi.clear();
+        sequencer.render (rollMidi, tr, numSamples);
 
         for (int start = 0; start < numSamples; start += capacity)
         {
             const int n = std::min (capacity, numSamples - start);
-            processSegment (outL + start, outR + start, n, playMidi, start, tr.advancedBy (start));
+            processSegment (outL + start, outR + start, n, playMidi, rollMidi, start, tr.advancedBy (start));
         }
 
         for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
             buffer.clear (ch, 0, numSamples);
     }
 
-    void Engine::processSegment (float* outL, float* outR, int n, const juce::MidiBuffer& midi, int midiOffset, const Transport& tr) noexcept
+    void Engine::processSegment (float* outL, float* outR, int n, const juce::MidiBuffer& midi, const juce::MidiBuffer& roll,
+                                 int midiOffset, const Transport& tr) noexcept
     {
         playHead.now = tr;
 
@@ -546,6 +568,14 @@ namespace zodiak
             const auto m = meta.getMessage();
             const int ch = channelForMidi (m.getChannel() - 1);
             if (ch >= 0) hostedMidi (ch, m, meta.samplePosition - midiOffset);
+        }
+        for (const auto meta : roll)
+        {
+            if (meta.samplePosition < midiOffset) continue;
+            if (meta.samplePosition >= midiOffset + n) break;
+            const auto m = meta.getMessage();
+            const int ch = channelForMidi (m.getChannel() - 1);
+            if (ch >= 0) hostedMidi (ch, m, meta.samplePosition - midiOffset, true);
         }
 
         //----------------------------------------------------------------------
@@ -576,8 +606,8 @@ namespace zodiak
         graph::Taps taps;
         for (int ch = 0; ch < kNumChannels; ++ch)
         {
-            taps.L[(size_t) ch] = chOut[(size_t) ch].getReadPointer (0);
-            taps.R[(size_t) ch] = chOut[(size_t) ch].getReadPointer (1);
+            taps.L[(size_t) ch] = chSend[(size_t) ch].getReadPointer (0);
+            taps.R[(size_t) ch] = chSend[(size_t) ch].getReadPointer (1);
             taps.length[(size_t) ch] = lastLength[(size_t) ch];
         }
 
@@ -585,8 +615,11 @@ namespace zodiak
         {
             float* L = chOut[(size_t) ch].getWritePointer (0);
             float* R = chOut[(size_t) ch].getWritePointer (1);
-            if (held[(size_t) ch]) graphs[(size_t) ch].render (n, hostMidi[(size_t) ch], tr, taps, L, R);
-            else { std::fill_n (L, n, 0.0f); std::fill_n (R, n, 0.0f); }
+            float* sL = chSend[(size_t) ch].getWritePointer (0);
+            float* sR = chSend[(size_t) ch].getWritePointer (1);
+            taps.self = ch;
+            if (held[(size_t) ch]) graphs[(size_t) ch].render (n, hostMidi[(size_t) ch], tr, taps, L, R, sL, sR);
+            else { std::fill_n (L, n, 0.0f); std::fill_n (R, n, 0.0f); std::fill_n (sL, n, 0.0f); std::fill_n (sR, n, 0.0f); }
             taps.length[(size_t) ch] = n;
             lastLength[(size_t) ch] = n;
         }
@@ -597,8 +630,11 @@ namespace zodiak
         //----------------------------------------------------------------------
         //  3. The faders into the mix
         //----------------------------------------------------------------------
+        // A channel switched off (its Ch button) is out, above its Mute and Solo: silent, and
+        // its Solo silences no one
+        auto isOn = [] (const ChannelState& c) { return c.chan[cpOn].load (std::memory_order_relaxed) >= 0.5f; };
         bool anySolo = false;
-        for (auto& c : channels) anySolo = anySolo || c.chan[cpSolo].load (std::memory_order_relaxed) > 0.5f;
+        for (auto& c : channels) anySolo = anySolo || (isOn (c) && c.chan[cpSolo].load (std::memory_order_relaxed) > 0.5f);
 
         float* mixL = mixBuf.getWritePointer (0);
         float* mixR = mixBuf.getWritePointer (1);
@@ -608,7 +644,7 @@ namespace zodiak
         for (int ch = 0; ch < kNumChannels; ++ch)
         {
             auto& st = channels[(size_t) ch];
-            const bool audible = st.chan[cpMute].load (std::memory_order_relaxed) < 0.5f && (! anySolo || st.chan[cpSolo].load (std::memory_order_relaxed) > 0.5f);
+            const bool audible = isOn (st) && st.chan[cpMute].load (std::memory_order_relaxed) < 0.5f && (! anySolo || st.chan[cpSolo].load (std::memory_order_relaxed) > 0.5f);
             const float vol = audible ? dbGain (st.chan[cpVolume].load (std::memory_order_relaxed)) : 0.0f;
             const float pan = juce::jlimit (-1.0f, 1.0f, st.chan[cpPan].load (std::memory_order_relaxed));
             const float tL = vol * std::cos ((pan + 1.0f) * 0.25f * fx::kPi) * 1.41421356f;

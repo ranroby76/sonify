@@ -412,6 +412,28 @@ body.live-on-air .studio-tab[data-studio="live"]::after {
 /* ------------------------------------------------------------------ the lower panels */
 .live-lower { min-height: 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 8px; }
 .live-page.mode-dj .live-lower { grid-template-columns: minmax(0, 1fr); }
+/* The playlist's tabs: the playlist a column of its own, the body's whole height (from under the
+   tabs down); the player and mixer above the live channels and the library, left of it. */
+.live-body { --row-top: 1.3fr; }
+.live-page:is(.mode-live, .mode-stream) .live-body {
+  grid-template-columns: minmax(0, var(--split-c1, 1.1fr)) minmax(0, var(--split-c2, 0.8fr)) minmax(0, var(--split-c3, 0.78fr));
+  grid-template-rows: minmax(0, var(--split-r1, var(--row-top))) minmax(0, var(--split-r2, 1fr));
+}
+/* The lines between the parts, dragged (the dividers): over the gaps, lit as the pointer comes. */
+.live-split { position: absolute; z-index: 6; touch-action: none; }
+.live-split[hidden] { display: none; }
+.live-split.down { cursor: col-resize; }
+.live-split.across { cursor: row-resize; }
+.live-split::after { content: ""; position: absolute; border-radius: 2px; background: transparent; transition: background-color 0.12s; }
+.live-split.down::after { top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; }
+.live-split.across::after { left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; }
+.live-split:hover::after { background: #4b5160; }
+.live-split.dragging::after { background: #3fa9f5; }
+.live-page:is(.mode-live, .mode-stream) .live-lower { display: contents; }
+.live-page:is(.mode-live, .mode-stream) .live-stage { grid-column: 1 / 3; grid-row: 1; }
+.live-page:is(.mode-live, .mode-stream) .live-channels-panel { grid-column: 1; grid-row: 2; }
+.live-page:is(.mode-live, .mode-stream) .live-library-panel { grid-column: 2; grid-row: 2; }
+.live-page:is(.mode-live, .mode-stream) .live-playlist-panel { grid-column: 3; grid-row: 1 / 3; }
 .live-panel { min-height: 0; display: flex; flex-direction: column; border-radius: 6px; background: var(--panel); border: 1px solid #2c2e34; overflow: hidden; }
 .live-panel-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); min-width: 0; }
 .live-panel-head > .muted { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -442,7 +464,9 @@ body.live-on-air .studio-tab[data-studio="live"]::after {
   flex: none; display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; border-bottom: 1px solid #26282d;
   cursor: move; user-select: none;
 }
-.live-effects-title { flex: none; font-weight: 700; color: var(--bright); }
+.live-effects-title { flex: none; font-weight: 700; color: var(--bright); max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-effects-window.for-track .live-effects-title { color: #ff9ca3; }
+.live-effects-window.heard .live-effects-head > .muted { color: #ff8f97; }
 .live-effects-head > .muted { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-effects-tabs { flex: none; display: flex; align-items: flex-end; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid #2c2e34; }
 .lfx-arrow { align-self: center; padding: 0 2px; color: #4b4f57; font-size: 15px; line-height: 1; }
@@ -644,6 +668,82 @@ body.live-on-air .studio-tab[data-studio="live"]::after {
 .lpl-volume { flex: 1 1 auto; min-width: 140px; }
 .lpl-range { flex: 1; min-width: 60px; accent-color: #46c27a; }
 .lpl-value { flex: none; width: 58px; text-align: right; color: var(--text); font: 600 11px/1 Consolas, monospace; }
+
+/* A narrow playlist: Open, Save and Clear on a line of their own under the rest. */
+.live-playlist-panel { container-type: inline-size; }
+.live-head-break { display: none; }
+@container (max-width: 470px) {
+  .live-playlist-panel .live-panel-head { flex-wrap: wrap; row-gap: 6px; }
+  .live-playlist-panel .live-head-break { display: block; flex-basis: 100%; height: 0; }
+  #live-playlist-open { margin-left: auto; }
+}
+
+/* How the playlist is shown: List | Gallery. */
+.live-playlist-view { flex: none; display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.live-playlist-view button { height: 22px; padding: 0 8px; border: none; background: var(--panel-2); color: var(--muted); font-size: 10.5px; font-weight: 700; }
+.live-playlist-view button + button { border-left: 1px solid var(--line); }
+.live-playlist-view button:hover { color: var(--bright); }
+.live-playlist-view button[aria-checked="true"] { background: #2b3a4a; color: #fff; }
+
+/* The gallery: three slots a row, each the same size; the rows past the panel's foot scroll. */
+.live-playlist.gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 84px; align-content: start; gap: 6px; }
+.live-playlist.gallery > .live-empty { grid-column: 1 / -1; }
+.lpl-slot {
+  min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 5px 5px 5px 7px; border: 1px solid #2c2e34; border-radius: 6px;
+  background: #1a1b1f; cursor: grab; overflow: hidden;
+}
+.lpl-slot:hover { border-color: #3d4048; }
+.lpl-item.lpl-slot.now { border-left-width: 1px; box-shadow: inset 3px 0 0 #3fa9f5; }
+.lpl-item.lpl-slot.selected.now { box-shadow: inset 3px 0 0 #3fa9f5, inset 0 0 0 1px rgba(226, 184, 78, 0.55); }
+.lpl-slot.editing { border-color: #e2b84e; }
+.lps-top { flex: none; display: flex; align-items: center; gap: 4px; height: 14px; }
+.lps-number { flex: none; color: var(--muted); font-size: 10px; font-weight: 700; }
+.lps-top .lpl-remove { margin-left: auto; width: 16px; height: 16px; font-size: 13px; line-height: 14px; visibility: hidden; }
+.lpl-slot:hover .lps-top .lpl-remove, .lpl-slot.selected .lps-top .lpl-remove { visibility: visible; }
+.lps-name {
+  flex: 1 1 auto; min-height: 0; color: var(--bright); font-size: 11.5px; line-height: 14px; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.lpl-slot.selected .lps-name { color: #fff; }
+.lpl-slot.missing .lps-name { color: #ff9b9b; text-decoration: line-through; }
+.lpl-slot.played .lps-name { color: var(--text); }
+.lps-foot { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.lps-foot .lpl-play { width: 24px; height: 24px; }
+.lps-foot .lpl-next { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: clip; }
+/* Its FX: the effects channel as this track has it (dark red; red text once it has FX of its own;
+   a light while it's in the player; lit red while its window shows). */
+.lpl-fx {
+  position: relative; flex: none; height: 20px; padding: 0 5px; border: 1px solid #5a2328; border-radius: 4px; background: #2a1316;
+  color: #c98a90; font-size: 9.5px; font-weight: 800; letter-spacing: 0.04em;
+}
+.lpl-fx:hover { border-color: #b8404a; color: #fff; }
+.lpl-fx.own { color: #ff8f97; border-color: #8a2f37; }
+.lpl-fx.heard::after {
+  content: ""; position: absolute; top: -3px; right: -3px; width: 6px; height: 6px; border-radius: 50%; background: #ff4d57; box-shadow: 0 0 5px #ff4d57;
+}
+.lpl-fx[aria-expanded="true"] { background: #d32f3a; border-color: #ff8f97; color: #fff; box-shadow: 0 0 8px rgba(211, 47, 58, 0.55); }
+.lps-foot .lpl-fx { margin-left: auto; height: 22px; }
+.lps-foot .lpl-fx + .lps-edit { margin-left: 0; }
+
+/* Its e: its options' window. */
+.lps-edit {
+  flex: none; margin-left: auto; width: 22px; height: 22px; padding: 0; border: 1px solid #3a3d44; border-radius: 4px; background: #24262b;
+  color: var(--text); font: 700 12px/1 Consolas, "Cascadia Mono", monospace;
+}
+.lps-edit:hover, .lps-edit[aria-expanded="true"] { border-color: #e2b84e; background: #3a3220; color: #ffe39a; }
+/* The last row filled out: room for a drop at the end. */
+.lps-empty { border: 1px dashed #383b42; border-radius: 6px; }
+
+/* An item's options' window, next to the playlist (the gallery's e button opens it). */
+.live-item-editor {
+  position: absolute; z-index: 26; left: 0; top: 0; width: 460px; max-width: calc(100% - 16px); display: flex; flex-direction: column;
+  border: 1px solid #4a4436; border-radius: 8px; background: #17181c; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+.live-item-editor[hidden] { display: none; }
+.lie-head { display: flex; align-items: center; gap: 6px; padding: 7px 6px 4px 12px; }
+.lie-name { flex: 1; min-width: 0; color: var(--bright); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lie-path { padding: 0 12px 8px; color: var(--muted); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.live-item-editor .lpl-options { padding: 12px 12px 12px; }
 /* ------------------------------------------------------------------ the live stream panel */
 /* Over the right of the studio: the picture as it goes out, its sources, look, destinations. */
 .live-stream {
@@ -721,7 +821,7 @@ body.live-on-air .studio-tab[data-studio="live"]::after {
 /* ------------------------------------------------------------------ shorter windows */
 /* The mixer's knobs two by two, smaller; the decks and mixer take a little more of the height. */
 @media (max-height: 940px) {
-  .live-body { grid-template-rows: minmax(0, 1.45fr) minmax(0, 1fr); gap: 6px; padding: 6px; }
+  .live-body { --row-top: 1.45fr; grid-template-rows: minmax(0, 1.45fr) minmax(0, 1fr); gap: 6px; padding: 6px; }
   .lm-knobs { display: grid; grid-template-columns: repeat(2, 29px); gap: 0 2px; justify-items: center; }
   .lm-knobs .lv-knob { width: 29px; }
   .lm-knobs .lv-knob svg { width: 25px; height: 25px; }

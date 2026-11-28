@@ -577,11 +577,11 @@ GuiWidget GuiLayout::widgetFromVar (const juce::var& item)
         const auto defaultW = t == GuiWidget::Type::slider ? 32 : t == GuiWidget::Type::toggle ? 48 : t == GuiWidget::Type::meter ? 18
                             : t == GuiWidget::Type::lamp ? 30 : t == GuiWidget::Type::xy ? 160 : t == GuiWidget::Type::label ? 160
                             : t == GuiWidget::Type::image ? 160 : t == GuiWidget::Type::keyboard ? 600 : t == GuiWidget::Type::custom ? 160
-                            : t == GuiWidget::Type::registration ? 236 : t == GuiWidget::Type::tabs ? 300 : t == GuiWidget::Type::matrix ? 420 : 200;
+                            : t == GuiWidget::Type::registration ? 120 : t == GuiWidget::Type::tabs ? 300 : t == GuiWidget::Type::matrix ? 420 : 200;
         const auto defaultH = t == GuiWidget::Type::slider ? 140 : t == GuiWidget::Type::toggle ? 48 : t == GuiWidget::Type::meter ? 140
                             : t == GuiWidget::Type::lamp ? 44 : t == GuiWidget::Type::xy ? 180 : t == GuiWidget::Type::label ? 28
                             : t == GuiWidget::Type::preset ? 28 : t == GuiWidget::Type::group ? 160 : t == GuiWidget::Type::keyboard ? 90
-                            : t == GuiWidget::Type::custom ? 32 : t == GuiWidget::Type::registration ? 26 : t == GuiWidget::Type::tabs ? 30
+                            : t == GuiWidget::Type::custom ? 32 : t == GuiWidget::Type::registration ? 32 : t == GuiWidget::Type::tabs ? 30
                             : t == GuiWidget::Type::matrix ? 260 : 120;
         w.bounds = { x, y, juce::jlimit (8, maxWidth, intOf (item, "w", defaultW)), juce::jlimit (8, maxHeight, intOf (item, "h", defaultH)) };
     }

@@ -40,7 +40,7 @@ namespace stella::ui::builtin
 
             const float x = 0.5f, y = top + 0.5f, w = (float) width() - 1.0f, h = (float) height() - top - 1.0f;
             const auto open = isPopupOpen();
-            const float textSize = std::min (13.5f, std::max (9.0f, h * 0.45f));
+            const float textSize = std::min (17.0f, std::max (10.0f, h * 0.52f));   // easy to read, in any font
 
             // Only its words: the chosen option, and a small arrow after it; lit while hovered.
             if (settingText ("look", "box") == "text")
@@ -62,7 +62,7 @@ namespace stella::ui::builtin
 
             g.fillGradient (x, y, w, h, hovering || open ? 0xff34343c : 0xff26262c, hovering || open ? 0xff2a2a31 : 0xff1c1c21, corner);
             g.drawRoundedRect (x, y, w, h, corner, 1.0f, open ? accent : (hovering ? 0x50ffffff : 0x34ffffff));
-            g.drawText (optionText (current()), x + inset, y, w - inset - 24.0f - corner * 0.3f, h, textSize, 0xffeeeeee, Align::left);
+            g.drawText (optionText (current()), x + inset, y, w - inset - 24.0f - corner * 0.3f, h, textSize, 0xffffffff, Align::left, true);
 
             // The arrow: down, or up while the list is open.
             const float ax = x + w - 15.0f - corner * 0.3f, ay = y + h * 0.5f, s = std::min (5.0f, h * 0.18f);

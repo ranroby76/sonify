@@ -32,7 +32,8 @@ namespace zodiak::ui
                 case graph::ntPhaser:     return juce::Colour (0xFFE060B0);
                 case graph::ntWah:        return juce::Colour (0xFFB6D23C);
                 case graph::ntFeedback:   return juce::Colour (0xFFFFC23A);
-                case graph::ntKey:        return juce::Colour (0xFF9AA3AD);
+                case graph::ntKey:        return juce::Colour (0xFFF0A040);
+                case graph::ntScOut:      return juce::Colour (0xFFF0A040);
                 default:                  return juce::Colour (0xFFE8EAED);
             }
         }
@@ -125,7 +126,8 @@ namespace zodiak::ui
                 if (s == nullptr || d == nullptr) continue;
                 const bool fb = d->type == graph::ntFeedback;
                 const bool chosen = wireChosen && w == chosenWire;
-                drawWire (g, outPin (*s), inPin (*d, w.pin), w.pin == graph::kPinSc ? kWireSc : kWireMain, chosen, fb);
+                const bool side = w.pin == graph::kPinSc || s->type == graph::ntKey || d->type == graph::ntScOut;
+                drawWire (g, outPin (*s), inPin (*d, w.pin), side ? kWireSc : kWireMain, chosen, fb);
             }
 
             if (dragging == Drag::cable)
@@ -468,6 +470,7 @@ namespace zodiak::ui
             if (empty) sub = n.wantedName.isNotEmpty() ? juce::String ("missing - load it") : juce::String ("empty - load a plugin");
             else if (n.type == graph::ntDynEq) sub = "IN, and its key on SC";
             else if (n.type == graph::ntOutput) sub = "into the mixer strip";
+            else if (n.type == graph::ntScOut) sub = graphRef().isSending() ? "sending the sidechain" : "wire a sound in to send it";
             else if (! plugin) sub = graph::builtInSummary (n.type, n.values.data());
             else if (n.plugin != nullptr && n.plugin->instance != nullptr && n.plugin->instance->getLatencySamples() > 0)
                 sub << "  " << n.plugin->instance->getLatencySamples() << " smp";
@@ -514,7 +517,7 @@ namespace zodiak::ui
             {
                 const auto at = inPin (n, p);
                 const bool hot = dragging == Drag::cable && hoverPin.uid == n.uid && hoverPin.pin == p;
-                drawPin (g, at, p == graph::kPinSc ? kWireSc : kWireMain, hot);
+                drawPin (g, at, p == graph::kPinSc || n.type == graph::ntScOut ? kWireSc : kWireMain, hot);
                 if (n.numInputs() > 1)
                 {
                     g.setColour (win::dim);
@@ -523,7 +526,7 @@ namespace zodiak::ui
                                 juce::Justification::centredLeft, false);
                 }
             }
-            if (n.hasOutput()) drawPin (g, outPin (n), kWireMain, false);
+            if (n.hasOutput()) drawPin (g, outPin (n), n.type == graph::ntKey ? kWireSc : kWireMain, false);
         }
 
         //======================================================================
@@ -572,15 +575,15 @@ namespace zodiak::ui
 
         void addMenu (juce::Point<float> at)
         {
-            static const int order[] = { graph::ntInstrument, graph::ntPlugin, 0, graph::ntVowel, graph::ntFilter, graph::ntGate, graph::ntDelay,
-                                         graph::ntSaturator, graph::ntReverb, graph::ntDynEq, graph::ntPhaser, graph::ntWah, 0,
-                                         graph::ntFeedback, graph::ntKey };
+            static const int order[] = { graph::ntInstrument, graph::ntPlugin, -1, graph::ntVowel, graph::ntFilter, graph::ntGate, graph::ntDelay,
+                                         graph::ntSaturator, graph::ntReverb, graph::ntDynEq, graph::ntPhaser, graph::ntWah, -1,
+                                         graph::ntFeedback, graph::ntKey, graph::ntScOut };
             juce::PopupMenu m;
             m.addSectionHeader ("Add a node");
             const bool full = (int) graphRef().nodeList().size() >= graph::kMaxNodes;
             for (int t : order)
             {
-                if (t == 0) { m.addSeparator(); continue; }
+                if (t < 0) { m.addSeparator(); continue; }
                 juce::String name = graph::typeName (t);
                 if (graph::isPluginType (t)) name << "  (load from file)";
                 m.addItem (t + 1, name, ! full);
@@ -591,7 +594,6 @@ namespace zodiak::ui
                 const int type = res - 1;
                 auto* n = safe->graphRef().addNode (type, at - juce::Point<float> (kNodeW, kNodeH) * 0.5f, true);
                 if (n == nullptr) return;
-                if (type == graph::ntKey) n->values[0].store ((float) (safe->ch == 0 ? 1 : 0));
                 safe->choose (n->uid);
                 if (graph::isPluginType (type)) chooseNodePlugin (safe->proc, safe->hub, safe->ch, n->uid, safe.getComponent());
             });
@@ -865,7 +867,7 @@ namespace zodiak::ui
 
             if (type == graph::ntDynEq)
             {
-                dynEq = std::make_unique<DynEqPanel> (*n->ducker(), "its SC input");
+                dynEq = std::make_unique<DynEqPanel> (proc, ch, uid);
                 addAndMakeVisible (*dynEq);
             }
             else
@@ -1050,8 +1052,9 @@ namespace zodiak::ui
                 case graph::ntSaturator:return "Tape, Tube, Fuzz, Clip. DRIVE colours more than it louds.";
                 case graph::ntReverb:   return "Nine voicings, Greyhole the ninth. MIX 0: it rests and costs nothing.";
                 case graph::ntFeedback: return "What comes in goes out one block later, at its LEVEL: the one way to close a loop.";
-                case graph::ntKey:      return "Another channel's sound, as a source: wire it into a Dyn EQ's SC.";
-                case graph::ntDynEq:    return "Wire a key into SC: the two points duck by it.";
+                case graph::ntKey:      return "The other channels' sidechain sends, as a key: wire it into a Dyn EQ's SC.";
+                case graph::ntScOut:    return "Wire a sound in: it is this channel's sidechain send, for the other channels' Sidechain In nodes.";
+                case graph::ntDynEq:    return "The Live Show's dynamic EQ. Wire a key into SC: each bell dips by the key in its band, down to its Duck. On the curve: drag a bell's ring (its Gain) or triangle (its Duck), across for its frequency; the wheel sets its width.";
                 default:                return {};
             }
         }
@@ -1107,6 +1110,189 @@ namespace zodiak::ui
         juce::ComboBox typeBox;
         std::unique_ptr<DynEqPanel> dynEq;
         bool shownSync = false;
+    };
+
+    //==========================================================================
+    //  The Sidechain In's: a round switch for each channel that sends a
+    //  sidechain (its Sidechain Out wired), this one left out, and under it
+    //  the fader of that channel's send gain.  A channel switched on that no
+    //  longer sends stays shown (to be switched off).
+    //==========================================================================
+    class SidechainPanel final : public juce::Component,
+                                 private juce::Timer
+    {
+    public:
+        SidechainPanel (ZodiakProcessor& p, int channel, int nodeUid) : proc (p), ch (channel), uid (nodeUid)
+        {
+            onBtn.setTooltip ("ON, or bypassed (no key comes out)");
+            onBtn.onClick = [this] { if (auto* nd = node()) nd->on.store (onBtn.getToggleState()); };
+            addAndMakeVisible (onBtn);
+            linkTarget (onBtn, proc, link::Target::nodeOn (ch, uid));
+
+            for (int c = 0; c < kNumChannels; ++c)
+            {
+                auto& col = cols[(size_t) c];
+                const int onP = graph::keyOnParam (c), gainP = graph::keyGainParam (c);
+                col.button.colours = &channelColours (c);
+                col.button.number = c + 1;
+                col.button.setTooltip ("Ch " + juce::String (c + 1) + "'s sidechain send: on or off");
+                col.button.onClick = [this, onP, raw = &col.button] { if (auto* nd = node()) nd->set (onP, raw->getToggleState() ? 1.0f : 0.0f); };
+                linkTarget (col.button, proc, link::Target::node (ch, uid, onP, graph::builtInParam (graph::ntKey, onP)->id));
+
+                col.fader.setTooltip ("Ch " + juce::String (c + 1) + "'s send gain (double-click: 0 dB; the bottom: silence)");
+                col.fader.getDb = [this, gainP] { auto* nd = node(); return nd != nullptr ? nd->get (gainP) : 0.0f; };
+                col.fader.setDb = [this, gainP] (float db) { if (auto* nd = node()) nd->set (gainP, db); };
+                linkTarget (col.fader, proc, link::Target::node (ch, uid, gainP, graph::builtInParam (graph::ntKey, gainP)->id));
+
+                col.db.setFont (font (13.0f));
+                col.db.setColour (juce::Label::textColourId, win::label);
+                col.db.setJustificationType (juce::Justification::centred);
+
+                addChildComponent (col.button);
+                addChildComponent (col.fader);
+                addChildComponent (col.db);
+            }
+
+            hint.setFont (font (14.0f));
+            hint.setColour (juce::Label::textColourId, win::dim);
+            hint.setJustificationType (juce::Justification::topLeft);
+            hint.setText ("The channels that send a sidechain (their Sidechain Out wired). Switch one on, set its send under it; wire this into a Dyn EQ's SC.",
+                          juce::dontSendNotification);
+            addAndMakeVisible (hint);
+
+            none.setFont (font (16.0f));
+            none.setColour (juce::Label::textColourId, win::dim);
+            none.setJustificationType (juce::Justification::centredLeft);
+            none.setText ("No other channel sends a sidechain yet: wire a sound into a channel's Sidechain Out.", juce::dontSendNotification);
+            addChildComponent (none);
+
+            refreshAll();
+            startTimerHz (15);
+        }
+
+        ~SidechainPanel() override   { stopTimer(); }
+
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (win::bg);
+            g.setColour (typeColour (graph::ntKey));
+            g.fillRoundedRectangle (titleArea.toFloat().withWidth (8.0f), 3.0f);
+            g.setColour (win::text);
+            g.setFont (font (22.0f, true));
+            g.drawText ("Sidechain In", titleArea.withTrimmedLeft (20), juce::Justification::centredLeft, false);
+        }
+
+        void resized() override
+        {
+            auto area = getLocalBounds().reduced (20, 12);
+            auto head = area.removeFromLeft (200);
+            titleArea = head.removeFromTop (40);
+            head.removeFromTop (10);
+            onBtn.setBounds (head.removeFromTop (54).withWidth (130));
+            head.removeFromTop (12);
+            hint.setBounds (head);
+            area.removeFromLeft (20);
+            none.setBounds (area.withHeight (60));
+
+            constexpr int colW = 76, knob = 48;
+            int x = area.getX();
+            for (int c = 0; c < kNumChannels; ++c)
+            {
+                auto& col = cols[(size_t) c];
+                if (! col.button.isVisible()) continue;
+                auto r = juce::Rectangle<int> (x, area.getY(), colW, area.getHeight());
+                col.button.setBounds (r.removeFromTop (knob).withSizeKeepingCentre (knob, knob));
+                r.removeFromTop (8);
+                col.db.setBounds (r.removeFromBottom (20));
+                r.removeFromBottom (4);
+                col.fader.setBounds (r.withSizeKeepingCentre (34, r.getHeight()));
+                x += colW;
+            }
+        }
+
+    private:
+        //  A round switch in its channel's colour, the channel's number in it
+        struct RoundSwitch final : public juce::Button
+        {
+            RoundSwitch() : juce::Button ("source")     { setClickingTogglesState (true); }
+            const ChannelColours* colours = nullptr;
+            int number = 1;
+
+            void paintButton (juce::Graphics& g, bool over, bool down) override
+            {
+                const auto b = getLocalBounds().toFloat().reduced (3.0f);
+                const bool on = getToggleState();
+                const auto& c = *colours;
+                g.setColour (on ? c.edge.withMultipliedBrightness (down ? 0.85f : 1.0f) : (over ? win::well.brighter (0.1f) : win::well));
+                g.fillEllipse (b);
+                g.setColour (on ? c.light : c.edge.withAlpha (0.8f));
+                g.drawEllipse (b.reduced (1.0f), on ? 2.4f : 1.8f);
+                g.setColour (on ? c.lightText : c.light.withAlpha (0.75f));
+                g.setFont (font (19.0f, true));
+                g.drawText (juce::String (number), getLocalBounds(), juce::Justification::centred, false);
+            }
+        };
+
+        struct Column
+        {
+            RoundSwitch button;
+            Fader fader;
+            juce::Label db;
+        };
+
+        Node* node()   { return proc.engine().graph (ch).find (uid); }
+
+        void refreshAll()
+        {
+            auto* n = node();
+            if (n == nullptr) return;
+            onBtn.setToggleState (n->on.load(), juce::dontSendNotification);
+
+            int shownMask = 0;
+            for (int c = 0; c < kNumChannels; ++c)
+            {
+                if (c == ch) continue;
+                const bool on = n->get (graph::keyOnParam (c)) >= 0.5f;
+                if (on || proc.engine().graph (c).isSending()) shownMask |= 1 << c;
+            }
+            if (shownMask != shown)
+            {
+                shown = shownMask;
+                for (int c = 0; c < kNumChannels; ++c)
+                {
+                    auto& col = cols[(size_t) c];
+                    const bool vis = (shown >> c & 1) != 0;
+                    col.button.setVisible (vis);
+                    col.fader.setVisible (vis);
+                    col.db.setVisible (vis);
+                }
+                none.setVisible (shown == 0);
+                resized();
+            }
+
+            for (int c = 0; c < kNumChannels; ++c)
+            {
+                if ((shown >> c & 1) == 0) continue;
+                auto& col = cols[(size_t) c];
+                const bool on = n->get (graph::keyOnParam (c)) >= 0.5f;
+                if (col.button.getToggleState() != on) col.button.setToggleState (on, juce::dontSendNotification);
+                col.fader.refresh();
+                const float db = n->get (graph::keyGainParam (c));
+                const auto text = db <= -59.9f ? juce::String ("-inf") : (db > 0.0f ? "+" : "") + juce::String (db, 1) + " dB";
+                if (col.db.getText() != text) col.db.setText (text, juce::dontSendNotification);
+                col.db.setAlpha (on ? 1.0f : 0.5f);
+            }
+        }
+
+        void timerCallback() override   { refreshAll(); }
+
+        ZodiakProcessor& proc;
+        const int ch, uid;
+        juce::Rectangle<int> titleArea;
+        SwitchButton onBtn;
+        juce::Label hint, none;
+        std::array<Column, kNumChannels> cols;
+        int shown = -1;
     };
 
     //==========================================================================
@@ -1280,6 +1466,8 @@ namespace zodiak::ui
         {
             if (graph::isPluginType (n->type) || n->type == graph::ntOutput)
                 panel = std::make_unique<PluginPanel> (proc, hub, ch, uid);
+            else if (n->type == graph::ntKey)
+                panel = std::make_unique<SidechainPanel> (proc, ch, uid);
             else
                 panel = std::make_unique<BuiltInPanel> (proc, ch, uid);
             addAndMakeVisible (*panel);

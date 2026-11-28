@@ -10,6 +10,7 @@
 #include "StellaLookAndFeel.h"
 #include "WasmCompiler.h"
 
+#include <algorithm>
 #include <iterator>
 
 namespace
@@ -556,7 +557,12 @@ CreatorStudio::CreatorStudio (AudioEngine& sonifyEngine, FananServer& fananServe
     {
         if (isMakingMidiFx())
             devices->setVendor (devices->getDevice().vendor);
+
+        refreshRegistration();   // a new formula, or this computer unregistered: the Register button follows
     };
+
+    // Protection turned on: the panel gets its Register button (styled in Edit UI); off: it goes.
+    protection.onTurnedOnOrOff = [this] (bool on) { placeRegisterButton (on); };
 
     // The Store: what's added from it goes into Sonify like Add to Sonify's plugins (or My
     // Devices).
@@ -1170,7 +1176,12 @@ void CreatorStudio::loadLayout (bool makeOneIfMissing)
 
     if (GuiLayout::load (file, layout).wasOk())
     {
-        if (syncLibraryLists (layout))
+        const bool listsChanged = syncLibraryLists (layout);
+
+        // A protected plugin keeps its Register button (a GUI made without one gets one).
+        const bool buttonAdded = isProtectedNow() && addRegisterButton (layout);
+
+        if (listsChanged || buttonAdded)
             layout.save (file);
 
         workspace.setLayout (layout);
@@ -1189,6 +1200,10 @@ void CreatorStudio::loadLayout (bool makeOneIfMissing)
         infos.add ({ p.id, p.module, p.name, p.unit, p.min, p.max, p.def });
 
     layout = GuiLayout::makeDefault (infos, project.getInfo().name);
+
+    if (isProtectedNow())
+        addRegisterButton (layout);
+
     layout.save (file);
     workspace.setLayout (layout);
     history.absorb();   // the studio made it, not the user: nothing to undo
@@ -2237,6 +2252,98 @@ void CreatorStudio::refreshProtection()
     }
 
     protection.setSubject (subject);
+    refreshRegistration();
+}
+
+bool CreatorStudio::isProtectedNow() const
+{
+    return project.isOpen() && ! isMakingMidiFx() && Licences::loadProtection (project.getFolder()).isValid();
+}
+
+bool CreatorStudio::addRegisterButton (GuiLayout& layout)
+{
+    for (const auto& w : layout.widgets)
+        if (w.type == GuiWidget::Type::registration)
+            return false;   // it has one
+
+    if (layout.width <= 0 || layout.height <= 0)
+        return false;
+
+    // Top right, inside the window's edge: the user moves and styles it in Edit UI.
+    GuiWidget button;
+    button.type = GuiWidget::Type::registration;
+    button.label = PluginCanvas::registrationText();
+    const auto size = PluginCanvas::defaultBounds (GuiWidget::Type::registration, 0, 0);
+    button.bounds = size.withPosition (juce::jmax (0, layout.width - size.getWidth() - 16), juce::jmin (14, juce::jmax (0, layout.height - size.getHeight())));
+    layout.widgets.push_back (button);
+    return true;
+}
+
+void CreatorStudio::placeRegisterButton (bool on)
+{
+    if (! project.isOpen() || isMakingMidiFx())
+        return;
+
+    flushLayoutSave();   // the last GUI change first
+    auto layout = workspace.getLayout();
+
+    if (on)
+    {
+        if (! addRegisterButton (layout))
+            return;   // it has one already
+
+        topBar.showNotice ("Register button added: style it in Edit UI");
+    }
+    else
+    {
+        const auto before = layout.widgets.size();
+        layout.widgets.erase (std::remove_if (layout.widgets.begin(), layout.widgets.end(),
+                                              [] (const GuiWidget& w) { return w.type == GuiWidget::Type::registration; }),
+                              layout.widgets.end());
+
+        if (layout.widgets.size() == before)
+            return;
+
+        topBar.showNotice ("Register button removed");
+    }
+
+    workspace.setLayout (layout);
+    saveLayout();
+}
+
+void CreatorStudio::refreshRegistration()
+{
+    // A protected plugin's Register button works in Play as a buyer's does: the real
+    // Registration window, for this computer (its maker tests it with a serial from Generate).
+    const auto now = isProtectedNow() ? Licences::loadProtection (project.getFolder()) : Licences::ProjectProtection();
+
+    if (! now.isValid())
+    {
+        workspace.setRegistration (nullptr, false);
+        audio.setDemo (nullptr, 0.0, 0.0);
+        return;
+    }
+
+    const auto& info = project.getInfo();
+    const auto soni = Licences::soniFor (now, info.name, info.vendor.isNotEmpty() ? info.vendor : settings.getVendor());
+
+    // And it plays its demo, as a buyer hears it, until it's registered on this computer: the
+    // flag follows Register and Unregister at once (isRegistered, below, brings it up to date).
+    const bool registeredHere = Licences::isRegistered (soni);
+    audio.setDemo (Licences::flagFor (now.product), now.playSeconds, now.silentSeconds);
+
+    workspace.setRegistration ([safeThis = juce::Component::SafePointer<CreatorStudio> (this), soni]
+    {
+        Licences::showRegistration (soni, [safeThis]
+        {
+            if (safeThis != nullptr)
+            {
+                safeThis->refreshRegistration();
+                safeThis->protection.registrationChanged();
+            }
+        });
+    },
+    registeredHere);
 }
 
 juce::String CreatorStudio::storeFacts() const

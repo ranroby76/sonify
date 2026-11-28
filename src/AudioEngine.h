@@ -584,7 +584,18 @@ public:
     static std::vector<SongInput> defaultInputs();
     const std::vector<SongInput>& getInputs() const noexcept   { return inputs; }
     void setInputs (std::vector<SongInput> newInputs);
+    /** An audio track's one input (-1: none); the tracks it hears stay as they are. */
     void setTrackInput (int trackId, int inputIndex);
+
+    /** An audio track's Source list: what it hears, monitors and records, all added together.
+        Each "input:<index>" (a song input) or "track:<id>" (an instrument or audio track's sound,
+        after its inserts, before its fader). Left out: the track itself, mix channels, and any
+        track that hears this one (directly or through others), which would feed it back. */
+    void setTrackSources (int trackId, const juce::StringArray& sources);
+    juce::StringArray getTrackSources (int trackId) const;
+
+    /** Whether an audio track could hear another track without the sound going round in a circle. */
+    bool canHearTrack (int trackId, int sourceId) const;
 
     /** An audio track's channel: mono (its input as one sound, on both sides, recorded as one)
         or stereo (each of its input's channels on a side of its own). Not while it records. */
@@ -1279,6 +1290,10 @@ private:
         sound is heard, after plugin delay compensation (its fader and pan). */
     static void applyAutomation (Track& track, double ppq, double heardPpq) noexcept;
     void resolveInput (Track& track) noexcept;
+
+    /** Audio thread, under the graph lock: the tracks an audio track hears, added into its
+        sourceSum for this block (those that played already), as late as a take needs them. */
+    void gatherSources (Track& track, int numSamples) noexcept;
     void beginAudioRecording();
     void finishAudioRecording();
     void abandonAudioRecording();

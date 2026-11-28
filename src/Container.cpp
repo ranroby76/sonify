@@ -1643,6 +1643,15 @@ bool ContainerPlugin::showNativeScreen (const juce::String& title)
     return true;
 }
 
+juce::DocumentWindow* ContainerPlugin::getScreenWindow (const juce::String& title, bool& ownsContent, bool& fitsContent)
+{
+    if (screen == nullptr)
+        if (auto& factory = screenFactory())
+            screen = factory (*this);
+
+    return screen != nullptr ? screen->window (title, ownsContent, fitsContent) : nullptr;
+}
+
 void ContainerPlugin::hideNativeScreen()
 {
     if (screen != nullptr)

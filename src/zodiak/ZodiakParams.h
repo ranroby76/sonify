@@ -108,6 +108,8 @@ namespace zodiak
     {
         cpTranspose = 0, cpOctave,
         cpVolume, cpPan, cpMute, cpSolo,
+        cpOn,                    // the channel on or off (the Play tab's Ch button): above Mute and Solo
+        cpDrums,                 // a drums channel: the chord keyboard never moves its roll's notes
         kNumChanParams
     };
 
@@ -134,6 +136,8 @@ namespace zodiak
             { "pan",         "Pan",        "MIXER",  -1.0f, 1.0f, 0.0f, "", 1.0f, pkContinuous },
             { "mute",        "Mute",       "MIXER",  0.0f, 1.0f, 0.0f, "", 1.0f, pkToggle },
             { "solo",        "Solo",       "MIXER",  0.0f, 1.0f, 0.0f, "", 1.0f, pkToggle },
+            { "on",          "On",         "MIXER",  0.0f, 1.0f, 1.0f, "", 1.0f, pkToggle },
+            { "drums",       "Drums",      "PITCH",  0.0f, 1.0f, 0.0f, "", 1.0f, pkToggle },
         };
         return info[(p >= 0 && p < kNumChanParams) ? p : 0];
     }
@@ -185,13 +189,16 @@ namespace zodiak
     //  The master: its strip (volume, balance, mute; its VST FX are its rack),
     //  and the TRANSPORT's: its own tempo, and FOLLOW DAW (off by default:
     //  Zodiak plays from its own PLAY); LOW VELOCITY RESPONSE (Grex's: lifts the
-    //  quiet notes, 0 = off).
+    //  quiet notes, 0 = off); the chord keyboard's ROOT KEY (the key its roll notes
+    //  are written in: the key pressed moves them from there).
     //==========================================================================
     enum MasterParam : int
     {
         mpVolume = 0, mpPan, mpMute,
         mpTempo, mpFollow,
         mpLowVel,
+        mpRoot,                  // the chord keyboard's root key (0 = C): the roll's notes as written
+        mpChordLow,              // the chord keyboard's range: its lowest key (MIDI note), its highest 24 above
         kNumMasterParams
     };
 
@@ -205,6 +212,8 @@ namespace zodiak
             { "tempo",          "Tempo",        "TRANSPORT", 40.0f, 240.0f, 120.0f, "BPM", 1.0f, pkContinuous },   // its own (Follow DAW off)
             { "follow_daw",     "Follow DAW",   "TRANSPORT", 0.0f, 1.0f, 0.0f, "", 1.0f, pkToggle },           // on: plays with the DAW's play/stop
             { "low_velocity",   "Low Velocity Response", "VELOCITY", 0.0f, 100.0f, 0.0f, "%", 1.0f, pkStepped },   // 0: off (Grex's)
+            { "root_key",       "Root Key",     "CHORD", 0.0f, 11.0f, 0.0f, "", 1.0f, pkStepped },        // C, C# .. B
+            { "chord_low",      "Chord Min Key","CHORD", 0.0f, 103.0f, 36.0f, "", 1.0f, pkStepped },       // MIDI note: the chord moves the roll notes from it up
         };
         return info[(p >= 0 && p < kNumMasterParams) ? p : 0];
     }

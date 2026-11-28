@@ -68,7 +68,8 @@
 
   /** Whether the song uses a row: an audio track records from the input, or something plays into the output. */
   function used(kind, row, index) {
-    if (kind === "inputs") return Hub.state.tracks.some((track) => track.kind === "audio" && (track.input || 0) === index);
+    if (kind === "inputs") return Hub.state.tracks.some((track) => track.kind === "audio"
+      && (Array.isArray(track.sources) ? track.sources.includes(`input:${index}`) : (track.input || 0) === index));
     if (row.id === 0) return true;
     return draft.audition === row.id || [...Hub.state.tracks, ...(Hub.state.busChannels || []), ...(Hub.state.fxChannels || [])].some((track) => track.output === row.id);
   }

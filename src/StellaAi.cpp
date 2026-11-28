@@ -92,6 +92,7 @@ void StellaAi::clear()
     messages.clear();
     clearPlan();
     later.clear();
+    resetSizing();
     notify();
 }
 
@@ -101,7 +102,7 @@ void StellaAi::stop()
         return;
 
     stopRequested = true;
-    addEntry (Entry::Kind::activity, juce::String::fromUTF8 ("Stopping after this step\xe2\x80\xa6"));
+    addEntry (Entry::Kind::activity, juce::String::fromUTF8 ("Stopping after this step (it's already under way, so it still uses its credits)\xe2\x80\xa6"));
     notify();
 }
 
@@ -116,6 +117,15 @@ void StellaAi::finish()
         recordFinishedSteps();
         showPlan();
     }
+
+    // Credits a request used with no plan to show them (a plan shows its own): said, so nothing is spent unseen.
+    if (steps.empty() && turnCredits >= 5)
+        addEntry (Entry::Kind::activity, "This request used " + juce::String (turnCredits) + " credits.");
+
+    // A conversation's finished answer isn't getting ready for anything: the count before a
+    // plan starts again. The builder's count goes on until its plan shows.
+    if (sizing() && mode != "build" && lastStop == "done" && ! stopRequested && ! sizingStopped)
+        resetSizing();
 
     busy = false;
     pendingCalls.clear();
@@ -278,7 +288,9 @@ void StellaAi::send (const juce::String& text, const juce::Array<juce::File>& fi
             codeNote = "\n\n(The user brought their own code: " + juce::String (added.paths.size())
                      + (added.paths.size() == 1 ? " file" : " files") + ", saved read only in reference/:\n"
                      + tools.getReference().listing (40, added.paths)
-                     + "Read what you need with read_file (a long file a part at a time) and search_reference, and port it as the guide's "
+                     + "Before a plan, look only as much as you need to size it (the list above, its parameters, the names of its "
+                       "parts): Sonify stops reading after " + juce::String (maxSizingReads) + " reads or " + juce::String (readSizingCredits)
+                     + " credits without a plan. Reading and porting the rest are the plan's steps. Port it as the guide's "
                        "\"The user's own code\" says.)";
         }
     }
@@ -326,13 +338,18 @@ void StellaAi::send (const juce::String& text, const juce::Array<juce::File>& fi
         // Typing on after a step ran over its estimate means going on with it.
         if (planCurrent > 0)
         {
-            overrunPaused = false;
             auto& step = steps[(size_t) planCurrent - 1];
 
-            if (step.used >= step.allowance)
+            if (step.used >= step.allowance || overrunPaused)
                 step.allowance = step.used + juce::roundToInt (step.high * overrunFactor);
+
+            overrunPaused = false;
         }
     }
+
+    if (codeNote.isNotEmpty() && sizing())
+        addEntry (Entry::Kind::activity, "Fanan AI looks through your code and gets ready, then shows its plan and price. Getting ready stops at "
+                                             + juce::String (maxSizingCredits) + " credits unless you say to go on, and nothing is built before you start the plan.");
 
     if (blocks.isEmpty())
     {
@@ -389,12 +406,34 @@ void StellaAi::beginTurn (const juce::var& message, const juce::String& shown, c
     turnCredits = 0;
     busy = true;
 
+    // Stopped at what's allowed before a plan (or the server wouldn't send the next part within
+    // what was left), and the user says to go on: some more.
+    if (sizing() && (sizingSpent >= sizingAllowance || sizingStopped))
+        sizingAllowance = sizingSpent + moreSizingCredits;
+
+    sizingStopped = false;
+
     notify();
     sendRound();
 }
 
-void StellaAi::sendRound()
+juce::String StellaAi::sizingContext() const
 {
+    // Half of what's allowed before a plan is gone: time to size it.
+    if (! sizing() || sizingSpent * 2 < sizingAllowance)
+        return {};
+
+    return "\nGetting ready has used " + juce::String (sizingSpent) + " of the " + juce::String (sizingAllowance)
+         + " credits the user allows before a plan shows (Sonify stops the request there). If this request builds or changes "
+           "anything, size it now with propose_plan from what you have; otherwise answer now.\n";
+}
+
+void StellaAi::sendRound (bool again)
+{
+    // A round sent once more keeps its id, so a server that already answered it doesn't charge twice.
+    if (! again || roundId.isEmpty())
+        roundId = juce::Uuid().toString();
+
     auto* body = new juce::DynamicObject();
     const juce::var payload (body);
 
@@ -408,10 +447,11 @@ void StellaAi::sendRound()
         body->setProperty ("foundation", true);
 
     body->setProperty ("guide", ProjectTools::getGuide());
-    body->setProperty ("context", tools.describeProject() + modeContext() + planContext() + lookContext());
+    body->setProperty ("context", tools.describeProject() + modeContext() + planContext() + lookContext() + sizingContext());
     body->setProperty ("messages", compacted());
     body->setProperty ("tools", tools.getDefinitions (mode == "build"));
-    body->setProperty ("request_id", juce::Uuid().toString());
+    body->setProperty ("request_id", roundId);
+    body->setProperty ("max_credits", roundLimit());
 
     server.stellaChat (payload, [this, stillAlive = alive] (const juce::Result& result, const juce::var& answer)
     {
@@ -423,8 +463,69 @@ void StellaAi::sendRound()
 bool StellaAi::usesFoundation() const
 {
     // A new plugin's design: never built, no design brief yet, no plan under way. Once the
-    // brief is written (or a plan runs), the usual builder builds it.
-    return mode == "build" && ! foundationOff && ! tools.hasBuiltOnce() && ! tools.hasDesign() && ! (planApproved && ! planDone);
+    // brief is written (or a plan runs), the usual builder builds it. A plugin ported from the
+    // user's own code has its design already (their code): the usual builder ports it, at its price.
+    return mode == "build" && ! foundationOff && ! tools.hasBuiltOnce() && ! tools.hasDesign() && ! (planApproved && ! planDone)
+        && tools.getReference().isEmpty();
+}
+
+int StellaAi::roundLimit() const
+{
+    if (planApproved && ! planDone && ! steps.empty())
+    {
+        const auto& step = steps[(size_t) juce::jlimit (1, (int) steps.size(), planCurrent) - 1];
+        return juce::jmax (minRoundCredits, step.allowance - step.used);
+    }
+
+    if (sizing())
+        return juce::jmax (minRoundCredits, sizingAllowance - sizingSpent);
+
+    return roundCredits;
+}
+
+bool StellaAi::stopIfOverBudget (bool note)
+{
+    // note: the conversation gets a word on why (not after an answer that is its last message).
+    if (stopRequested)
+        return false;
+
+    if (sizing() && sizingSpent >= sizingAllowance)
+    {
+        sizingStopped = true;
+
+        if (note)
+            messages.add (makeMessage ("assistant", juce::var ("(I stopped: getting ready had used the credits the user allows before a plan. "
+                                                               "When they say to go on, I propose the plan at once from what I have.)")));
+
+        addEntry (Entry::Kind::notice, "Fanan AI has used " + juce::String (sizingSpent) + " credits getting ready and hasn't shown a plan yet, "
+                                       "so it stopped. Nothing was built. Say \"go on\" to let it finish the plan (up to "
+                                           + juce::String (moreSizingCredits) + " credits more), or ask for something smaller.");
+        finish();
+        return true;
+    }
+
+    // A step well over its estimate pauses: the user decides whether it goes on.
+    if (planApproved && ! planDone && ! planFinishing && planCurrent > 0)
+    {
+        const auto& step = steps[(size_t) planCurrent - 1];
+
+        if (step.used > step.allowance)
+        {
+            overrunPaused = true;
+
+            if (note)
+                messages.add (makeMessage ("assistant", juce::var ("(I paused: this step is taking longer than planned, and the user decides "
+                                                                   "whether I go on.)")));
+
+            addEntry (Entry::Kind::notice, "Step " + juce::String (planCurrent) + " is taking longer than planned: " + juce::String (step.used)
+                                               + " credits so far (estimated " + juce::String (step.low) + juce::String::fromUTF8 ("\xe2\x80\x93")
+                                               + juce::String (step.high) + "). Go on, or pause it below.");
+            finish();
+            return true;
+        }
+    }
+
+    return false;
 }
 
 bool StellaAi::foundationFailed (const juce::Result& result, const juce::var& answer)
@@ -443,7 +544,8 @@ bool StellaAi::worthRetrying (const juce::var& answer)
     // Not the credits, not signing in, not the AI service being down, not the connection
     // (which has its own message and its own checks).
     const auto error = answer.getProperty ("error", {}).toString();
-    return error.isNotEmpty() && error != "no_credits" && error != "sign_in" && error != "unknown" && error != "unavailable";
+    return error.isNotEmpty() && error != "no_credits" && error != "sign_in" && error != "unknown" && error != "unavailable"
+        && error != "over_limit";
 }
 
 void StellaAi::onAnswer (const juce::Result& result, const juce::var& answer)
@@ -481,7 +583,7 @@ void StellaAi::onAnswer (const juce::Result& result, const juce::var& answer)
                 return;
             }
 
-            sendRound();
+            sendRound (true);
         });
 
         return;
@@ -489,6 +591,32 @@ void StellaAi::onAnswer (const juce::Result& result, const juce::var& answer)
 
     if (! result.failed())
         retriesInARow = 0;
+
+    // The round failed after others of this request were answered (and charged), or the server
+    // wouldn't send it because it needs more credits than are left of its limit (what's allowed
+    // before a plan, or the step's allowance): the conversation keeps what was done, so going on
+    // carries on from here and doesn't pay for it again.
+    const bool overLimit = result.failed() && answer.getProperty ("error", {}).toString() == "over_limit";
+
+    if (result.failed() && (overLimit || messages.size() > turnStart + 1))
+    {
+        if (messages.getLast().getProperty ("role", {}).toString() == "user")
+            messages.add (makeMessage ("assistant", juce::var (overLimit
+                                                                   ? "(I stopped here: the next part needed more credits than were left for it. "
+                                                                     "When the user says to go on, I carry on from here.)"
+                                                                   : "(I stopped here: the next part didn't go through. When the user says to go on, "
+                                                                     "I carry on from here.)")));
+
+        if (overLimit && planApproved && ! planDone && planCurrent > 0)
+            overrunPaused = true;      // Go on gives the step more room
+        else if (overLimit && sizing())
+            sizingStopped = true;      // "go on" allows more before the plan
+
+        addEntry (Entry::Kind::notice, result.getErrorMessage()
+                                           + (overLimit ? juce::String() : juce::String (" What was done so far is kept: say \"continue\" to carry on.")));
+        finish();
+        return;
+    }
 
     if (result.failed())
     {
@@ -564,6 +692,9 @@ void StellaAi::onAnswer (const juce::Result& result, const juce::var& answer)
     // A long web search can pause the answer: it goes back as it is, and the AI carries on.
     if (stopReason == "paused" && ! stopRequested && --roundsLeft > 0)
     {
+        if (stopIfOverBudget (false))
+            return;
+
         addEntry (Entry::Kind::activity, juce::String::fromUTF8 ("Researching\xe2\x80\xa6"));
         notify();
         sendRound();
@@ -573,6 +704,9 @@ void StellaAi::onAnswer (const juce::Result& result, const juce::var& answer)
     // Cut off before any call: it tries again, smaller, a couple of times.
     if (cut && ++cutsInARow <= maxCutRetries && --roundsLeft > 0 && ! stopRequested)
     {
+        if (stopIfOverBudget (false))
+            return;
+
         addEntry (Entry::Kind::activity, juce::String::fromUTF8 ("That was too much at once: carrying on in smaller pieces\xe2\x80\xa6"));
         messages.add (makeMessage ("user", cutNote (false)));
         notify();
@@ -682,12 +816,41 @@ void StellaAi::runNextTool()
         return;
     }
 
+    // Looking before the plan: enough to size the job, then the plan. Reading the rest is the
+    // plan's own work, with a price the user approved.
+    // (The user's own code, reference/: what can be very big.)
+    const bool readsTheirCode = name == "search_reference"
+                             || (name == "read_file" && input.getProperty ("path", {}).toString().trim().replaceCharacter ('\\', '/')
+                                                             .startsWith (juce::String (ProjectTools::referenceFolderName) + "/"));
+
+    if (readsTheirCode && sizing())
+    {
+        if (sizingReads >= maxSizingReads || sizingSpent + answerUsed >= readSizingCredits)
+        {
+            toolResults.add (makeToolResult (id, "Not done: you've looked enough to price this. Propose the plan now with propose_plan, from "
+                                                 "what you've read and the file list with its line counts. Reading the rest of the code is the "
+                                                 "plan's own work (its first steps), paid for once the user approves it: size those steps by "
+                                                 "the lines each part has.", true));
+            runNextTool();
+            return;
+        }
+
+        ++sizingReads;
+    }
+
     // Nothing in the plugin changes without a plan the user approved.
     static const juce::StringArray changeTools { "set_layout", "edit_layout", "save_preset", "write_file", "delete_file", "set_graph", "build",
                                                  "paint_picture", "make_look", "make_3d_look", "use_gallery_look" };
 
     // The design brief is written before the plan: it's what the plan is made from.
     const bool designBrief = name == "write_file" && input.getProperty ("path", {}).toString().trim().equalsIgnoreCase (ProjectTools::designFileName);
+
+    // Code is the builder's: a plan under way in a conversation that comes to it brings the
+    // builder in, for the rest of the plan (its tools go with the next round).
+    static const juce::StringArray builderTools { "write_file", "delete_file", "set_graph", "build" };
+
+    if (mode != "build" && builderTools.contains (name) && ! designBrief && planApproved && ! planDone)
+        mode = planMode = "build";
 
     if (changeTools.contains (name) && ! designBrief && ! (planApproved && ! planDone))
     {
@@ -757,30 +920,15 @@ void StellaAi::answerDone()
         return;
     }
 
+    if (stopIfOverBudget (true))
+        return;
+
     if (stopRequested)
     {
         messages.add (makeMessage ("assistant", juce::var ("(The user stopped me here.)")));
         addEntry (Entry::Kind::notice, "Stopped.");
         finish();
         return;
-    }
-
-    // A step well over its estimate pauses: the user decides whether it goes on.
-    if (planApproved && ! planDone && ! planFinishing && planCurrent > 0)
-    {
-        const auto& step = steps[(size_t) planCurrent - 1];
-
-        if (step.used > step.allowance)
-        {
-            overrunPaused = true;
-            messages.add (makeMessage ("assistant", juce::var ("(I paused: this step is taking longer than planned, and the user decides "
-                                                               "whether I go on.)")));
-            addEntry (Entry::Kind::notice, "Step " + juce::String (planCurrent) + " is taking longer than planned: " + juce::String (step.used)
-                                               + " credits so far (estimated " + juce::String (step.low) + juce::String::fromUTF8 ("\xe2\x80\x93")
-                                               + juce::String (step.high) + "). Go on, or pause it below.");
-            finish();
-            return;
-        }
     }
 
     if (wasCut)
@@ -994,8 +1142,19 @@ juce::String StellaAi::proposePlan (const juce::var& input)
 
     steps = std::move (newSteps);
     later = std::move (newLater);
-    summary = text (input.getProperty ("summary", {}), 400);
-    planMode = mode;
+    // Longer than it may be: cut at the last word that fits, and said so (never mid-word).
+    summary = text (input.getProperty ("summary", {}), 2000);
+
+    if (summary.length() > maxSummaryChars)
+    {
+        auto cut = summary.substring (0, maxSummaryChars);
+        const auto space = cut.lastIndexOfChar (' ');
+        summary = (space > maxSummaryChars / 2 ? cut.substring (0, space) : cut).trimEnd().trimCharactersAtEnd (",;:") + juce::String::fromUTF8 ("\xe2\x80\xa6");
+    }
+    // A plan runs where it was proposed, except that a conversation can't write code or build:
+    // a plugin that has never been built (a new one, or one ported from the user's own code)
+    // needs the builder for its plan.
+    planMode = mode == "build" || tools.hasBuiltOnce() ? mode : juce::String ("build");
     planRequest = currentRequest;
     planCurrent = 0;
     planDone = planCancelled = planFinishing = false;
@@ -1085,7 +1244,14 @@ void StellaAi::chargeAnswer()
     }
 
     if (proposedThisAnswer)
-        sizingCredits = turnCredits;   // reading the project and sizing it, before the plan showed
+    {
+        sizingCredits = sizingSpent + used;   // getting ready and sizing it, before the plan showed (over "go on" too)
+        resetSizing();
+    }
+    else if (sizing())
+    {
+        sizingSpent += used;
+    }
 
     if (planFinishing)
         planCurrent = (int) steps.size();   // done once the answer closing the request is counted too (finish)
@@ -1327,6 +1493,69 @@ juce::String StellaAi::cutNote (bool afterCalls)
 }
 
 //==============================================================================
+juce::StringArray StellaAi::wholeReads (const juce::Array<juce::var>& list, int from, int windowChars)
+{
+    // The calls that read the user's own code, in order, and how long each one's result is.
+    juce::StringArray calls;
+    juce::Array<int> lengths;
+
+    for (int i = juce::jmax (0, from); i < list.size(); ++i)
+    {
+        const auto* blocks = list.getReference (i).getProperty ("content", {}).getArray();
+
+        if (blocks == nullptr)
+            continue;
+
+        for (const auto& block : *blocks)
+        {
+            const auto type = block.getProperty ("type", {}).toString();
+
+            if (type == "tool_use")
+            {
+                const auto name = block.getProperty ("name", {}).toString();
+                const auto path = block.getProperty ("input", {}).getProperty ("path", {}).toString().trim().replaceCharacter ('\\', '/');
+
+                if (name == "search_reference" || (name == "read_file" && path.startsWith (juce::String (ProjectTools::referenceFolderName) + "/")))
+                {
+                    calls.add (block.getProperty ("id", {}).toString());
+                    lengths.add (0);
+                }
+            }
+            else if (type == "tool_result")
+            {
+                if (const auto at = calls.indexOf (block.getProperty ("tool_use_id", {}).toString()); at >= 0)
+                    lengths.set (at, block.getProperty ("content", {}).toString().length());
+            }
+        }
+    }
+
+    // Reading is counted in blocks of windowChars: the results that began in the latest block or
+    // the one before stay whole. So what's whole changes only when a new block starts (a block's
+    // worth is cut together), and everything sent before that point is sent again unchanged.
+    const auto window = juce::jmax (1, windowChars);
+    juce::Array<int> blockOf;
+    int total = 0;
+
+    for (const auto length : lengths)
+    {
+        blockOf.add (total / window);
+        total += length;
+    }
+
+    juce::StringArray kept;
+
+    if (! blockOf.isEmpty())
+    {
+        const auto latest = blockOf.getLast();
+
+        for (int i = 0; i < calls.size(); ++i)
+            if (blockOf[i] >= latest - 1)
+                kept.add (calls[i]);
+    }
+
+    return kept;
+}
+
 juce::Array<juce::var> StellaAi::compacted() const
 {
     // A tool call must be followed by its result, or the AI service refuses the whole
@@ -1389,6 +1618,8 @@ juce::Array<juce::var> StellaAi::compacted() const
             for (const auto& block : *blocks)
                 if (block.getProperty ("type", {}).toString() == "tool_use" && block.getProperty ("name", {}).toString() == "read_skill")
                     skillCalls.add (block.getProperty ("id", {}).toString());
+
+    const auto readsKept = wholeReads (list, turnStart, readWindowChars);
 
     int lastAssistant = -1, lastUser = -1;
 
@@ -1477,7 +1708,9 @@ juce::Array<juce::var> StellaAi::compacted() const
             {
                 const auto text = copy.getProperty ("content", {}).toString();
 
-                if (text.length() > 1500 && ! skillCalls.contains (copy.getProperty ("tool_use_id", {}).toString()))
+                const auto callId = copy.getProperty ("tool_use_id", {}).toString();
+
+                if (text.length() > 1500 && ! skillCalls.contains (callId) && ! readsKept.contains (callId))
                     copy.getDynamicObject()->setProperty ("content", text.substring (0, 1500)
                                                                          + "\n[... cut to keep requests small: read it again to see all of it]");
             }

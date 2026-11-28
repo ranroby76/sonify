@@ -14,10 +14,11 @@
     computer. An element's "font" names one; none (or one that isn't here) is the standard
     font.
 
-    Clean: Inter, Roboto, Montserrat. Condensed: Oswald, Barlow Condensed, Bebas Neue.
-    Technical: Rajdhani, Exo 2, Orbitron, Michroma, Audiowide, Russo One. Displays: Share Tech
-    Mono, VT323, Roboto Mono, Press Start 2P. Classic: Playfair Display, Cinzel. Retro:
-    Righteous, Monoton, Pacifico.
+    Their groups: Clean, Condensed, Technical, Displays, Classic, Retro, Stencil, Vintage,
+    Script, Heavy and Rounded (FontLibrary.cpp lists every font, with what it's like).
+
+    A font is its Regular file and, if it has one, its Bold (Name-Regular.ttf, Name-Bold.ttf);
+    or one variable file (Name-Variable.ttf), drawn at weight 400 and, bold, at 700.
 */
 namespace FontLibrary
 {
@@ -28,6 +29,7 @@ namespace FontLibrary
         int regularSize = 0;
         const char* bold = nullptr;
         int boldSize = 0;
+        bool variable = false;                   // one variable file for both: its weight is set as it's drawn
     };
 
     /** Every font, group by group. */

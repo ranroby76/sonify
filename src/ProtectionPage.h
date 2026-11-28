@@ -23,8 +23,10 @@
                      its three numbers (A, B, M), how a buyer's ID becomes their serial (in
                      plain words, worked through once with these numbers), and the formula as
                      ready JavaScript (Node or a browser), PHP and Excel, each with Copy and Save
-        Check a serial
-                     a computer ID and a serial: whether they fit (to test the creator's site)
+        Generate a serial
+                     a computer ID (or This computer's ID) in, its serial out with Copy: for a
+                     buyer by hand, or to test the creator's site; Test it: whether this
+                     computer is registered, and Unregister this computer (to test again)
         license.soni the file that ships with the plugin: Save license.soni..., and Make a new
                      formula (behind a clear warning)
 
@@ -55,8 +57,17 @@ public:
     /** Its protection as it is now (kept). */
     const Licences::ProjectProtection& getProtection() const noexcept       { return protection; }
 
-    /** The protection was changed and kept (turned on or off, new demo times, a new formula). */
+    /** The protection was changed and kept (turned on or off, new demo times, a new formula), or
+        this computer's test registration was taken away (Unregister this computer). */
     std::function<void()> onChanged;
+
+    /** The user turned the protection on or off (after onChanged): the plugin's panel gets its
+        Register button, or loses it. */
+    std::function<void (bool on)> onTurnedOnOrOff;
+
+    /** This computer's registration of what's open may have changed (a test in the Registration
+        window): the Test it line says it again. */
+    void registrationChanged();
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -107,11 +118,16 @@ private:
         juce::TextEditor jsEditor, phpEditor, excelEditor;
         juce::TextButton jsCopy { "Copy" }, jsSave, phpCopy { "Copy" }, phpSave, excelCopy { "Copy" }, excelSave;
 
-        // Check a serial
-        juce::Label checkHeading, idLabel, serialLabel, checkResult;
-        TextBlock checkNote;
+        // Generate a serial
+        juce::Label generateHeading, idLabel, serialLabel, generateResult;
+        TextBlock generateNote;
         juce::TextEditor idEditor, serialEditor;
-        juce::TextButton thisComputerButton { "This computer's ID" }, checkButton { "Check" };
+        juce::TextButton thisComputerButton { "This computer's ID" }, generateButton { "Generate" }, copySerialButton { "Copy" };
+
+        // Test it: this computer's registration, and taking it away to test again
+        juce::Label testHeading, testStatus;
+        TextBlock testNote;
+        juce::TextButton unregisterButton { "Unregister this computer" };
 
         // license.soni and a new formula
         juce::Label soniHeading, soniStatus;
@@ -136,7 +152,9 @@ private:
     void updateState();          // what shows, what it says
     void copyCode (Code kind);
     void saveCode (Code kind);
-    void checkSerial();
+    void generateSerial();
+    void unregisterHere();
+    stella::licence::Soni soniNow() const;   // what license.soni holds for it now
     void saveSoni();
     void makeNewFormula();
     juce::StringArray explanationLines() const;          // "## " starts a heading

@@ -118,6 +118,18 @@ public:
     bool applyMaterialLook (const juce::String& name, int widgetIndex, bool withControls = false, bool withTheme = false,
                             bool withPainting = false);
 
+    /** A material look on every panel that plays the same part as this one (MaterialArchetypes::
+        roleOf: the main background, the side panels, the header, the control niches), with the
+        text that lies on them. A shape that isn't a panel: on it alone. */
+    bool applyMaterialLookToRole (const juce::String& name, int widgetIndex);
+
+    /** The topmost panel at a point of the window (under whatever lies on it); -1: none. */
+    int panelAt (juce::Point<float> plugin) const;
+
+    /** Every shown panel that plays the same part as the one at a point (alone: that one only),
+        for a material look being dragged over it. panel: the one at the point, -1 none. */
+    std::vector<juce::Rectangle<int>> panelsSharingRoleAt (juce::Point<float> plugin, int& panel, bool alone) const;
+
     // Paints a look's painted panel (MaterialArchetypes::painterRecipe) behind everything, in the
     // window's painted background if it has one (otherwise a new one).
     void paintMaterialPanel (const juce::String& lookName);
@@ -273,9 +285,12 @@ public:
     /** An element's size when it's added, at a point of the plugin window. */
     static juce::Rectangle<int> defaultBounds (GuiWidget::Type type, int x, int y);
 
-    /** The registration badge: its words when none are given, and how it's drawn (the
-        exported plugin shows the same picture). */
+    /** The Register button (a protected plugin's registration element): its words when none
+        are given ("Register"), its fill ("fill" in its settings; dark unless chosen), and how
+        it's drawn (the exported plugin shows the same picture, until it's registered). */
     static juce::String registrationText();
+    static juce::Colour registrationFill (const GuiWidget&);
+    static constexpr juce::uint32 standardRegistrationFill = 0xe8141418;
     static void drawRegistration (juce::Graphics&, const GuiWidget&);
 
     struct Bake
@@ -992,6 +1007,7 @@ private:
 
     // Something dragged over the canvas: where it would land, in plugin pixels.
     std::optional<juce::Rectangle<int>> dropGhost;
+    std::vector<juce::Rectangle<int>> dropGhostOthers;   // ...and what else would change with it (a material look: the panels of its role)
 
     /** A Gallery item as one of the plugin's own looks: its name ("" when it can't be read, said). */
     juce::String lookFromGallery (const juce::File& file, Looks::Kind& kind);

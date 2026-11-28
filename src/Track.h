@@ -130,33 +130,66 @@ public:
     Sequencer sequencer;
 
     //==============================================================================
-    // Audio tracks. input is which of the engine's inputs the track hears; inputLeft and
-    // inputRight are where that is among the device's active input channels (right -1:
-    // mono). A mono input can take more channels (inputAlso, each one up: 0 is none).
-    // The channel is stereo or mono (monoMode). Stereo: each of the input's channels on a side
+    // Audio tracks. Its sources (the header's Source list): the engine's inputs it hears (input,
+    // the first, -1 for none, then moreInputs) and other tracks' sound (sourceTracks). The inputs
+    // are resolved into heardChannels: where each of their channels is among the device's active
+    // input channels, and the side it plays on. inputLeft is the first of them (-1: no input).
+    // The channel is stereo or mono (monoMode). Stereo: each of an input's channels on a side
     // of its own (its left on the left, its right on the right; one channel alone on both).
     // Mono: all of them together as one sound, connected to both sides (two same monos), and
     // recorded as one. The playlist is swapped, and the recorder set, under the engine's graph lock.
     static constexpr int maxInputChannels = 8;       // a mono input's channels, at the most
+    static constexpr int maxHeardChannels = 16;      // every input's channels together, at the most
+    enum Side { bothSides = 0, leftSide = 1, rightSide = 2 };
+
     int input = 0;                                   // message thread
-    std::atomic<int> inputLeft { -1 }, inputRight { -1 };
-    std::array<std::atomic<int>, maxInputChannels - 1> inputAlso {};
+    std::vector<int> moreInputs;                     // message thread: the other inputs it hears
+    std::atomic<int> inputLeft { -1 };
+
+    /** Each (device channel + 1) * 4 + its Side; 0 ends the list. */
+    std::array<std::atomic<int>, maxHeardChannels> heardChannels {};
     std::atomic<bool> monoMode { false };
 
-    /** A mono input on more than one channel. */
-    bool hearsSeveralInputs() const noexcept
-    {
-        for (const auto& also : inputAlso)
-            if (also.load (std::memory_order_relaxed) > 0)
-                return true;
+    /** Other tracks it hears (instrument and audio tracks, by id): their sound after their inserts,
+        before their fader. The message thread's list, and the audio thread's copy (swapped under
+        the graph lock). The engine keeps out the track itself and any track that hears it. */
+    std::vector<int> sourceTracks;
+    std::vector<int> audioSourceTracks;
 
-        return false;
-    }
+    /** Audio thread: the engine adds this block's source tracks into sourceSum before render()
+        (sourceReady), as late as the take's compensation needs (sourceDelay). */
+    juce::AudioBuffer<float> sourceSum;
+    int sourceSamples = 0;
+    bool sourceReady = false;
+    std::unique_ptr<LatencyDelay> sourceDelay;
 
-    /** Its recordings' channels: two on a stereo channel hearing two or more, else one. */
+    /** Audio thread: the engine's block in which it last rendered (its block is this one's). */
+    juce::uint64 renderedInBlock = 0;
+
+    /** Message thread: it hears something (an input that's there, or a track). */
+    bool hearsAnySource() const noexcept             { return inputLeft.load() >= 0 || ! sourceTracks.empty(); }
+
+    /** Its recordings' channels: two on a stereo channel hearing two sides (or a track), else one. */
     int recordingChannels() const noexcept
     {
-        return ! monoMode.load() && (inputRight.load() >= 0 || hearsSeveralInputs()) ? 2 : 1;
+        if (monoMode.load())
+            return 1;
+
+        if (! sourceTracks.empty())
+            return 2;
+
+        for (const auto& heard : heardChannels)
+        {
+            const auto code = heard.load (std::memory_order_relaxed);
+
+            if (code <= 0)
+                break;
+
+            if (code % 4 != bothSides)
+                return 2;
+        }
+
+        return 1;
     }
 
     std::atomic<float> inputPeakLeft { 0.0f }, inputPeakRight { 0.0f };   // its input as it hears it, each side

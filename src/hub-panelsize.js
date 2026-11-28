@@ -9,7 +9,7 @@
   "use strict";
 
   const { $, element } = Hub;
-  const PANELS = ["editor", "audio-editor", "console"];
+  const PANELS = ["editor", "audio-editor", "console", "fxchain"];
   const MIN = 120;              // pixels: the shortest a panel goes
   const KEY = "sonify.panelHeights";
 

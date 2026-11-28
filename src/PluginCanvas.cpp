@@ -153,7 +153,7 @@ juce::Rectangle<int> PluginCanvas::defaultBounds (GuiWidget::Type type, int x, i
         case GuiWidget::Type::image:     return { x, y, 160, 120 };
         case GuiWidget::Type::keyboard:  return { x, y, 600, 90 };
         case GuiWidget::Type::custom:    return { x, y, 160, 32 };
-        case GuiWidget::Type::registration: return { x, y, 236, 26 };
+        case GuiWidget::Type::registration: return { x, y, 120, 32 };
         case GuiWidget::Type::tabs:      return { x, y, 300, 30 };
         case GuiWidget::Type::matrix:    return { x, y, 420, 260 };
     }
@@ -3411,7 +3411,7 @@ void PluginCanvas::drawUpright (juce::Graphics& g, int index, Part part, float o
     // keeps it out of the panel's images (the plugin draws it, and hides it once registered).
     if (w.type == GuiWidget::Type::registration)
     {
-        if (part == Part::all && ! (panelOnly && registered))
+        if (part == Part::all && ! (registered && (panelOnly || ! design)))
             drawRegistration (g, w);
 
         return;
@@ -3900,24 +3900,37 @@ void PluginCanvas::setRegistered (bool isRegistered)
 
 juce::String PluginCanvas::registrationText()
 {
-    return juce::String::fromUTF8 ("UNREGISTERED \xc2\xb7 click to register");
+    return "Register";
+}
+
+juce::Colour PluginCanvas::registrationFill (const GuiWidget& w)
+{
+    const auto found = w.settings.find ("fill");
+    return found != w.settings.end() && found->second.toString().isNotEmpty()
+               ? GuiLayout::colourFromString (found->second.toString(), juce::Colour (standardRegistrationFill))
+               : juce::Colour (standardRegistrationFill);
 }
 
 void PluginCanvas::drawRegistration (juce::Graphics& g, const GuiWidget& w)
 {
-    // A dark pill with an outline and words in the badge's colour (amber unless chosen).
+    // A button: its fill (dark unless chosen), an outline in its colour (amber unless chosen),
+    // its words in its text colour (its colour, a little brighter, unless chosen), in its font,
+    // size and style; its corners as round as set (round ends unless set).
     const auto box = w.bounds.toFloat().reduced (0.5f);
     const auto colour = w.colour.isTransparent() ? standardColour (w) : w.colour;
-    const auto radius = juce::jmin (box.getHeight() * 0.5f, 14.0f);
+    const auto half = juce::jmin (box.getHeight(), box.getWidth()) * 0.5f;
+    const auto radius = w.rounding >= 0.0f ? juce::jlimit (0.0f, 1.0f, w.rounding) * half : juce::jmin (box.getHeight() * 0.5f, 14.0f);
 
-    g.setColour (juce::Colour (0xe8141418));
+    g.setColour (registrationFill (w));
     g.fillRoundedRectangle (box, radius);
     g.setColour (colour.withAlpha (0.85f));
     g.drawRoundedRectangle (box, radius, 1.0f);
-    g.setColour (colour.brighter (0.15f));
-    g.setFont (Theme::font (juce::jlimit (9.0f, 18.0f, box.getHeight() * 0.48f), true));
-    g.drawFittedText (w.label.isNotEmpty() ? w.label : registrationText(), w.bounds.reduced (juce::roundToInt (radius * 0.6f), 0),
-                      juce::Justification::centred, 1, 0.8f);
+
+    const auto size = w.fontSize > 0.0f ? w.fontSize : juce::jlimit (9.0f, 18.0f, box.getHeight() * 0.48f);
+    const auto font = w.font.isEmpty() ? Theme::font (size, true) : FontLibrary::font (w.font, size, true);
+    PanelParts::drawStyledText (g, w, w.label.isNotEmpty() ? w.label : registrationText(),
+                                w.bounds.toFloat().reduced (juce::jmax (4.0f, radius * 0.6f), 0.0f), juce::Justification::centred, font,
+                                w.textColour.isTransparent() ? colour.brighter (0.15f) : w.textColour, true);
 }
 
 void PluginCanvas::drawPanel (juce::Graphics& g, const std::function<void (int)>& behind)

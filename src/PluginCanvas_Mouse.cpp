@@ -1572,6 +1572,9 @@ void PluginCanvas::repaintDropGhost()
 {
     if (dropGhost.has_value())
         repaint (toView (*dropGhost).getSmallestIntegerContainer().expanded (3));
+
+    for (const auto& other : dropGhostOthers)
+        repaint (toView (other).getSmallestIntegerContainer().expanded (3));
 }
 
 void PluginCanvas::drawDropGhost (juce::Graphics& g)
@@ -1584,6 +1587,16 @@ void PluginCanvas::drawDropGhost (juce::Graphics& g)
     g.fillRect (box);
     g.setColour (Theme::accent);
     g.drawRect (box, 1.5f);
+
+    // What else would change with it: outlined the same way, a little lighter.
+    for (const auto& other : dropGhostOthers)
+    {
+        const auto more = toView (other);
+        g.setColour (Theme::accent.withAlpha (0.12f));
+        g.fillRect (more);
+        g.setColour (Theme::accent.withAlpha (0.75f));
+        g.drawRect (more, 1.5f);
+    }
 }
 
 void PluginCanvas::showDropGhost (const juce::String& primitiveId, juce::Point<float> view)
@@ -2643,10 +2656,22 @@ void PluginCanvas::mouseDrag (const juce::MouseEvent& e)
             }
             else if (w.type == GuiWidget::Type::slider)
             {
-                const auto plugin = intoWidget (w, toPlugin (e.position));
-                const auto area = w.bounds.toFloat().withTrimmedBottom ((float) GuiLayout::captionHeight).reduced (4.0f);
-                const auto t = w.vertical ? (area.getBottom() - plugin.y) / area.getHeight() : (plugin.x - area.getX()) / area.getWidth();
-                setValue (*p, valueAt (*p, t));
+                // Moved by how far the mouse goes along its track, from where it was: its look keeps
+                // its own shape, fitted and centred in the box, so the box's ends aren't the track's
+                // (a click never jumps it). Shift moves it finely.
+                const auto area = movingAreaOf (w).toFloat();
+                auto along = w.vertical ? area.getHeight() : area.getWidth();
+
+                if (looks != nullptr)
+                {
+                    const auto& doc = looks->lookFor (w).doc;
+                    const auto docW = (float) juce::jmax (8, doc.canvasWidth), docH = (float) juce::jmax (8, doc.canvasHeight);
+                    const auto fit = juce::jmin (area.getWidth() / docW, area.getHeight() / docH);
+                    along = (w.vertical ? docH : docW) * fit * 0.85f;   // the thumb travels most of the drawn length
+                }
+
+                const auto moved = w.vertical ? -delta.y : delta.x;
+                setValue (*p, valueAt (*p, startProportion + moved / (juce::jmax (20.0f, along) * (e.mods.isShiftDown() ? 4.0f : 1.0f))));
             }
             return;
         }
@@ -3196,18 +3221,23 @@ void PluginCanvas::itemDragMove (const SourceDetails& details)
     if (d.hasProperty ("galleryDesign") || d.hasProperty ("galleryIcon"))
     {
         repaintDropGhost();
+        dropGhostOthers.clear();
         const auto at = toPlugin (details.localPosition.toFloat());
         const auto over = widgetAt (at, false);
         const auto kind = d.getProperty ("galleryDesign", {}).toString();
         const auto design = d.getProperty ("design", {});
 
-        const bool overPanel = over >= 0 && layout.widgets[(size_t) over].type == GuiWidget::Type::shape
-                            && layout.widgets[(size_t) over].shapeKind() != "line";
+        // A material look: the panel under it (through whatever lies on that panel) and every
+        // panel of the same part (Alt: that panel alone); no panel there, the whole window.
+        int panel = -1;
 
-        if (kind == "body" || kind == "layout" || (kind == "materialLook" && ! overPanel))
+        if (kind == "materialLook")
+            dropGhostOthers = panelsSharingRoleAt (at, panel, juce::ModifierKeys::currentModifiers.isAltDown());
+
+        if (kind == "body" || kind == "layout" || (kind == "materialLook" && panel < 0))
             dropGhost = juce::Rectangle<int> (0, 0, layout.width, layout.height);
         else if (kind == "materialLook")
-            dropGhost = layout.widgets[(size_t) over].bounds;
+            dropGhost = layout.widgets[(size_t) panel].bounds;
         else if (kind.isNotEmpty() && over >= 0 && wearsGalleryDesign (layout.widgets[(size_t) over], kind, design))
             dropGhost = layout.widgets[(size_t) over].bounds;
         else if (kind.isEmpty() && over >= 0 && layout.widgets[(size_t) over].type == GuiWidget::Type::label
@@ -3244,11 +3274,13 @@ void PluginCanvas::itemDragExit (const SourceDetails&)
 {
     repaintDropGhost();
     dropGhost.reset();
+    dropGhostOthers.clear();
 }
 
 void PluginCanvas::itemDropped (const SourceDetails& details)
 {
     dropGhost.reset();
+    dropGhostOthers.clear();
     repaint();
 
     const auto& d = details.description;
@@ -3264,9 +3296,16 @@ void PluginCanvas::itemDropped (const SourceDetails& details)
         else if (kind == "layout")
             startFromLayout (d.getProperty ("design", {}).getProperty ("name", {}).toString(), {}, false, false, false);
         else if (kind == "materialLook")
-            applyMaterialLook (d.getProperty ("design", {}).toString(),
-                               over >= 0 && layout.widgets[(size_t) over].type == GuiWidget::Type::shape
-                                   && layout.widgets[(size_t) over].shapeKind() != "line" ? over : -1);
+        {
+            // On a panel: every panel of its part (both side panels, every niche); with Alt, that
+            // panel alone. Where there's no panel: the whole window.
+            const auto name = d.getProperty ("design", {}).toString();
+            const auto panel = panelAt (at);
+
+            if (panel < 0)                                                  applyMaterialLook (name, -1);
+            else if (juce::ModifierKeys::currentModifiers.isAltDown())      applyMaterialLook (name, panel);
+            else                                                            applyMaterialLookToRole (name, panel);
+        }
         else
             useGalleryDesign (kind, d.getProperty ("design", {}), d.getProperty ("settings", {}), (int) d.getProperty ("keys", 0), true,
                               widgetAt (at, false), at);

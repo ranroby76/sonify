@@ -87,20 +87,21 @@
     if (!section) {
       section = element("section", "insp-section");
       section.id = "insp-input";
-      section.innerHTML = '<h3 class="insp-heading">Input</h3><select id="insp-input-select" aria-label="Input"></select>'
-                        + '<p class="muted small">Song Setup (Song menu) names the inputs and their channels.</p>';
+      // The track header's Source list (hub-tracks.js): inputs and other tracks, several at once.
+      section.innerHTML = '<h3 class="insp-heading">Source</h3><button id="insp-source" class="track-source" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Source"></button>'
+                        + '<p class="muted small">The inputs (Song Setup names them) and tracks it hears and records, together.</p>';
       $("insp-instrument").after(section);
-      $("insp-input-select").addEventListener("change", (event) => {
+      $("insp-source").addEventListener("click", (event) => {
+        event.stopPropagation();
         const selected = Hub.selectedTrack();
-        if (selected) Hub.send("trackSettings", { id: selected.id, input: Number(event.target.value) });
+        if (selected && Hub.toggleSourceMenu) Hub.toggleSourceMenu(event.currentTarget, selected.id);
       });
     }
     section.hidden = !track || track.kind !== "audio";
     if (section.hidden) return;
-    const select = $("insp-input-select");
-    select.textContent = "";
-    (Hub.state.inputs || []).forEach((input, index) => select.add(new Option(input.name, String(index))));
-    select.value = String(track.input || 0);
+    const button = $("insp-source");
+    if (Hub.sourceSummary) Hub.sourceSummary(button, track);
+    button.disabled = Boolean(track.frozen);
   }
 
   function renderInstrument(track) {

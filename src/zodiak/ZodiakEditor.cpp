@@ -62,7 +62,7 @@ namespace zodiak::ui
 {
     //==========================================================================
     //  The mode bar, under the header: the page (PLAY: the banner; MIXER: the
-    //  mixer, on the same room), MIDI LINK, and the SET playing, in a pill
+    //  mixer, on the same room), and MIDI LINK, and Zodiak's name in the middle (the set playing is in the header)
     //==========================================================================
     class ModeBar final : public juce::Component
     {
@@ -75,7 +75,6 @@ namespace zodiak::ui
         }
 
         void setPage (bool mixer)                    { if (mixer != mixerShown) { mixerShown = mixer; repaint(); } }
-        void setSet (const juce::String& name)       { if (name != setName) { setName = name; repaint(); } }
 
         void paint (juce::Graphics& g) override
         {
@@ -103,17 +102,16 @@ namespace zodiak::ui
             g.setColour (juce::Colours::white);
             g.fillRect (separator);
 
-            // The set: a bright grey pill in the middle, its name in black
-            const auto sp = setPill.toFloat();
-            g.setColour (juce::Colour (0xFFD4D7DC));
-            g.fillRoundedRectangle (sp, sp.getHeight() * 0.5f);
-            auto inner = setPill.reduced (20, 0);
-            g.setColour (juce::Colour (0xFF5A5F66));
-            g.setFont (font (14.0f, true));
-            g.drawText ("SET", inner.removeFromLeft (40), juce::Justification::centredLeft, false);
-            g.setColour (juce::Colours::black);
-            g.setFont (font (19.0f, true));
-            g.drawFittedText (setName, inner.withTrimmedRight (40), juce::Justification::centred, 1, 0.8f);
+            // Its name in the middle, what it is beside it
+            const auto nameFont = font (36.0f, true);
+            const int nameW = juce::GlyphArrangement::getStringWidthInt (nameFont, "ZODIAK");
+            const int nameX = getWidth() / 2 - nameW / 2;
+            g.setColour (win::text);
+            g.setFont (nameFont);
+            g.drawText ("ZODIAK", nameX, 0, nameW + 4, getHeight(), juce::Justification::centredLeft, false);
+            g.setColour (win::dim);
+            g.setFont (font (15.0f, false));
+            g.drawText ("LIVE GROOVE BOX", nameX + nameW + 16, 4, 220, getHeight() - 4, juce::Justification::centredLeft, false);
         }
 
         void resized() override
@@ -124,9 +122,6 @@ namespace zodiak::ui
             separator = r.removeFromLeft (2).withSizeKeepingCentre (2, getHeight() - 14);
             r.removeFromLeft (16);
             linkCanvas.setBounds (r.removeFromLeft (330));
-
-            // The set's pill: centred on the bar
-            setPill = juce::Rectangle<int> (620, r.getHeight()).withCentre ({ getWidth() / 2, getHeight() / 2 });
         }
 
         void mouseDown (const juce::MouseEvent& e) override
@@ -138,8 +133,7 @@ namespace zodiak::ui
 
     private:
         bool mixerShown = false;
-        juce::String setName;
-        juce::Rectangle<int> pill, separator, setPill;
+        juce::Rectangle<int> pill, separator;
         LinkCanvas linkCanvas;
     };
 
@@ -356,6 +350,52 @@ namespace zodiak::ui
     };
 
     //==========================================================================
+    //  "Ch N" on the banner: the channel on or off (above its M and S), its LED
+    //  in the top left corner
+    //==========================================================================
+    class ChannelOnButton final : public juce::Button
+    {
+    public:
+        ChannelOnButton (int channel, const ChannelColours& c)
+            : juce::Button ("Ch " + juce::String (channel + 1)), colours (c)
+        {
+            setClickingTogglesState (true);
+        }
+
+        void paintButton (juce::Graphics& g, bool over, bool down) override
+        {
+            auto b = getLocalBounds().toFloat().reduced (1.0f);
+            const bool on = getToggleState();
+            auto fill = on ? colours.dark : juce::Colour (0xFF2B2E33);
+            if (over) fill = fill.brighter (0.08f);
+            if (down) fill = fill.darker (0.15f);
+            g.setColour (fill);
+            g.fillRoundedRectangle (b, 10.0f);
+            g.setColour (on ? colours.edge : juce::Colour (0xFF4A4F57));
+            g.drawRoundedRectangle (b.reduced (0.8f), 10.0f, 1.6f);
+
+            // The LED: lit while the channel is on
+            const auto led = juce::Rectangle<float> (b.getX() + 9.0f, b.getY() + 8.0f, 10.0f, 10.0f);
+            if (on)
+            {
+                g.setColour (win::on.withAlpha (0.35f));
+                g.fillEllipse (led.expanded (3.0f));
+            }
+            g.setColour (on ? win::on : juce::Colour (0xFF5A1E1E));
+            g.fillEllipse (led);
+            g.setColour (juce::Colours::black.withAlpha (0.6f));
+            g.drawEllipse (led, 1.0f);
+
+            g.setColour (on ? colours.lightText : win::dim);
+            g.setFont (font (20.0f, true));
+            g.drawText (getButtonText(), b, juce::Justification::centred, false);
+        }
+
+    private:
+        const ChannelColours& colours;
+    };
+
+    //==========================================================================
     //  ROLL / EDIT, in the channel's colours
     //==========================================================================
     class ChannelButton final : public juce::Button
@@ -391,7 +431,8 @@ namespace zodiak::ui
             : proc (p), editor (e), ch (channel), colours (channelColours (channel)),
               rollBtn ("Roll", colours), editBtn ("Graph", colours), instBtn ("e", colours, 24.0f),
               muteBtn ("M", colours, juce::Colour (0xFFD05050), juce::Colours::white),
-              soloBtn ("S", colours, juce::Colour (0xFFE0C040), juce::Colours::black)
+              soloBtn ("S", colours, juce::Colour (0xFFE0C040), juce::Colours::black),
+              onBtn (channel, colours)
         {
             bankKnob.getPlace  = [this] { return proc.bank (ch); };
             bankKnob.setPlace  = [this] (int b) { proc.choosePattern (ch, b, proc.variation (ch)); refresh(); };
@@ -449,6 +490,12 @@ namespace zodiak::ui
             linkTarget (muteBtn, proc, link::Target::chan (ch, cpMute));
             linkTarget (soloBtn, proc, link::Target::chan (ch, cpSolo));
 
+            // Ch N: the channel on or off, above M and S (off: silent whatever they say)
+            onBtn.setTooltip ("Ch " + juce::String (ch + 1) + " on or off: off, it is silent whatever M and S say. MIDI LINK: drop a source on it.");
+            onBtn.onClick = [this, &st] { st.chan[cpOn].store (onBtn.getToggleState() ? 1.0f : 0.0f); };
+            addAndMakeVisible (onBtn);
+            linkTarget (onBtn, proc, link::Target::chan (ch, cpOn));
+
             refresh();
         }
 
@@ -480,6 +527,7 @@ namespace zodiak::ui
             auto& st = eng.channel (ch);
             muteBtn.setToggleState (st.chan[cpMute].load() > 0.5f, juce::dontSendNotification);
             soloBtn.setToggleState (st.chan[cpSolo].load() > 0.5f, juce::dontSendNotification);
+            onBtn.setToggleState (st.chan[cpOn].load() >= 0.5f, juce::dontSendNotification);
             auto& gr = eng.graph (ch);
             for (int m = 0; m < kNumMacros; ++m)
             {
@@ -526,14 +574,6 @@ namespace zodiak::ui
             g.setColour (win::row);
             g.fillRoundedRectangle (b, 12.0f);
 
-            // Ch N
-            const auto chArea = juce::Rectangle<float> ((float) kChX, b.getCentreY() - 26.0f, (float) kChW, 52.0f);
-            g.setColour (colours.dark);
-            g.fillRoundedRectangle (chArea, 10.0f);
-            g.setColour (colours.lightText);
-            g.setFont (font (20.0f, true));
-            g.drawText ("Ch " + juce::String (ch + 1), chArea, juce::Justification::centred, false);
-
             // The instrument's name
             const auto na = nameArea().toFloat();
             g.setColour (win::well);
@@ -562,6 +602,7 @@ namespace zodiak::ui
             for (int m = 0; m < kNumMacros; ++m)
                 macroKnobs[(size_t) m].setBounds (kMacroX0 + m * kMacroPitch - kMacroW / 2, cy - 50, kMacroW, 102);
 
+            onBtn.setBounds (kChX, cy - 26, kChW, 52);
             instBtn.setBounds (kInstX, cy - 22, kInstW, 44);
             muteBtn.setBounds (kMuteX, cy - 40, kMuteW, 38);
             soloBtn.setBounds (kMuteX, cy + 2, kMuteW, 38);
@@ -824,6 +865,7 @@ namespace zodiak::ui
         std::array<ZodiakKnob, kNumMacros> macroKnobs;
         ChannelButton rollBtn, editBtn, instBtn;
         MuteSoloButton muteBtn, soloBtn;
+        ChannelOnButton onBtn;
 
         juce::String shownName, shownKind;
         bool     shownActive = false;
@@ -908,12 +950,26 @@ namespace zodiak::ui
     //==========================================================================
     //  ROLL: the pattern editor (ZodiakRoll.h)
     //==========================================================================
-    class RollPopup final : public PopupFrame
+    class RollPopup final : public PopupFrame,
+                            private juce::Timer
     {
     public:
         RollPopup (ZodiakProcessor& p, ZodiakEditor& e, int channel)
             : PopupFrame (e, channel, {}), proc (p), roll (p, channel)
         {
+            // DRUMS: the chord keyboard never moves this channel's roll
+            drumsBtn.setClickingTogglesState (true);
+            drumsBtn.setColour (juce::TextButton::buttonColourId, colours.darkText);
+            drumsBtn.setColour (juce::TextButton::buttonOnColourId, win::led);
+            drumsBtn.setColour (juce::TextButton::textColourOffId, colours.lightText);
+            drumsBtn.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+            drumsBtn.setTooltip ("DRUMS: a drums channel.  The chord keyboard (by the transport) never moves its notes.");
+            drumsBtn.onClick = [this] { proc.engine().channel (ch).chan[cpDrums].store (drumsBtn.getToggleState() ? 1.0f : 0.0f); };
+            addAndMakeVisible (drumsBtn);
+            linkTarget (drumsBtn, proc, link::Target::chan (ch, cpDrums));
+            timerCallback();
+            startTimerHz (10);
+
             roll.onPatternChanged = [this] (const juce::String& name)
             {
                 title = "Ch " + juce::String (ch + 1) + "   Roll   " + name + "   " + instrumentKind (proc, ch) + "   " + instrumentName (proc, ch);
@@ -946,12 +1002,22 @@ namespace zodiak::ui
             roll.setBounds (body().reduced (10, 8));
             darkBtn.setBounds (getWidth() - 70 - 12 - 90, 10, 90, kBarH - 20);
             brightBtn.setBounds (darkBtn.getX() - 6 - 90, 10, 90, kBarH - 20);
+            drumsBtn.setBounds (brightBtn.getX() - 30 - 110, 10, 110, kBarH - 20);
         }
+
+        ~RollPopup() override   { stopTimer(); }
 
     private:
         ZodiakProcessor& proc;
+        void timerCallback() override
+        {
+            const bool on = proc.engine().channel (ch).chan[cpDrums].load() >= 0.5f;
+            if (drumsBtn.getToggleState() != on) drumsBtn.setToggleState (on, juce::dontSendNotification);
+        }
+
         RollEditor roll;
         juce::TextButton brightBtn { "Bright" }, darkBtn { "Dark" };
+        juce::TextButton drumsBtn { "DRUMS" };
     };
 
     //==========================================================================
@@ -1113,7 +1179,7 @@ namespace zodiak::ui
             g.setColour (on ? win::led : juce::Colour (0xFF4A4F57));
             g.drawRoundedRectangle (b.reduced (0.8f), 8.0f, on ? 2.4f : 1.6f);
 
-            auto lampArea = b.removeFromLeft (52.0f);
+            auto lampArea = b.removeFromLeft (42.0f).withTrimmedLeft (4.0f);
             const auto c = lampArea.getCentre();
             if (on)
             {
@@ -1125,15 +1191,211 @@ namespace zodiak::ui
 
             g.setColour (on ? win::text : win::label);
             g.setFont (font (21.0f, true));
-            g.drawText ("FOLLOW DAW", b.withTrimmedRight (10.0f), juce::Justification::centred, false);
+            g.drawFittedText ("FOLLOW DAW", b.withTrimmedRight (6.0f).toNearestInt(), juce::Justification::centred, 1, 0.85f);
         }
+    };
+
+    //==========================================================================
+    //  CHORD: an arranger's left hand, one finger.  Its keys are the two octaves
+    //  of real MIDI notes from its MIN KEY.  The key pressed (it stays until
+    //  another is) moves the roll notes from the MIN KEY up from the ROOT KEY
+    //  to it, the nearest way, never under the MIN KEY (the octave above
+    //  instead: the trigger range of a sequenced patch); a note under it (a
+    //  keyswitch) and a channel marked DRUMS (its Roll's header) stay.
+    //==========================================================================
+    inline const char* keyName (int pc) noexcept
+    {
+        static const char* n[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+        return n[((pc % 12) + 12) % 12];
+    }
+
+    /** A MIDI note's name, as the Roll has them (60: C4). */
+    inline juce::String noteName (int note)   { return juce::String (keyName (note)) + juce::String (note / 12 - 1); }
+
+    class ChordKeys final : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        explicit ChordKeys (ZodiakProcessor& p) : proc (p)
+        {
+            setTooltip ("CHORD (one finger, as an arranger's left hand): its keys are two octaves of real MIDI notes from the MIN KEY. "
+                        "The key you press moves the roll notes from the MIN KEY up from the ROOT KEY to it (the nearest way, "
+                        "never under the MIN KEY: the octave above instead) and stays until you press another; the root key puts "
+                        "them back as written.  Notes under the MIN KEY (keyswitches) and a channel marked DRUMS in its Roll stay.");
+        }
+
+        void refresh()
+        {
+            const int key = proc.engine().chordKey();
+            const int root = rootKey(), low = proc.engine().chordLow();
+            if (key != shownKey || root != shownRoot || low != shownLow)
+            {
+                // Set elsewhere (a set loaded, the range moved): its lowest key in the range, or none
+                const bool inRange = lit >= low && lit <= low + Engine::kChordSpan;
+                if (key >= 0 && (! inRange || lit % 12 != key)) lit = firstOf (key, low);
+                if (key < 0 && (! inRange || lit % 12 != root)) lit = -1;
+                shownKey = key;
+                shownRoot = root;
+                shownLow = low;
+                repaint();
+            }
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto frame = layout();
+            for (int n = shownLow; n <= shownLow + Engine::kChordSpan; ++n)
+            {
+                if (isBlack (n)) continue;
+                const auto r = frame.keyRect (n).reduced (1.0f, 0.0f);
+                g.setColour (n == lit ? win::led : juce::Colour (0xFFE4E6EA));
+                g.fillRoundedRectangle (r, 3.0f);
+                if (n % 12 == shownRoot) mark (g, r, n == lit);
+                if (n % 12 == 0 || n == shownLow || n == shownLow + Engine::kChordSpan)
+                {
+                    g.setColour (juce::Colour (0xFF6A6F77));
+                    g.setFont (font (10.5f, true));
+                    g.drawFittedText (noteName (n), r.withTrimmedBottom (15.0f).removeFromBottom (13.0f).toNearestInt(),
+                                      juce::Justification::centred, 1, 0.6f);
+                }
+            }
+            for (int n = shownLow; n <= shownLow + Engine::kChordSpan; ++n)
+            {
+                if (! isBlack (n)) continue;
+                const auto r = frame.keyRect (n);
+                g.setColour (n == lit ? win::led : juce::Colour (0xFF1B1D21));
+                g.fillRoundedRectangle (r, 2.5f);
+                g.setColour (juce::Colour (0xFF0B0C0E));
+                g.drawRoundedRectangle (r, 2.5f, 1.0f);
+                if (n % 12 == shownRoot) mark (g, r, n == lit);
+            }
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override   { press (keyAt (e.position)); }
+        void mouseDrag (const juce::MouseEvent& e) override   { if (getLocalBounds().contains (e.getPosition())) press (keyAt (e.position)); }
+
+        /** The chord now, as text ("G  -5 st"; the root: "as written"). */
+        juce::String chordText() const
+        {
+            const int key = proc.engine().chordKey();
+            if (key < 0 || key == shownRoot) return keyName (shownRoot) + juce::String ("  as written");
+            const int s = proc.engine().chordShift();
+            return juce::String (keyName (key)) + "  " + (s > 0 ? "+" : juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92")))
+                 + juce::String (std::abs (s)) + " st";
+        }
+
+        std::function<void()> onChange;
+
+    private:
+        static bool isBlack (int n) noexcept   { const int k = n % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
+
+        static int firstOf (int pc, int low) noexcept   { return low + ((pc - low) % 12 + 12) % 12; }
+
+        int rootKey() const noexcept   { return juce::jlimit (0, 11, (int) std::lround (proc.engine().master (mpRoot).load())); }
+
+        // The keys across: the white ones side by side (half a key's room at an end
+        // that is a black key), each black one over the line between two
+        struct Frame
+        {
+            int low = 0;
+            float w = 10.0f, x0 = 0.0f, h = 10.0f;
+
+            int whitesBefore (int n) const noexcept
+            {
+                int c = 0;
+                for (int k = low; k < n; ++k) if (! isBlack (k)) ++c;
+                return c;
+            }
+
+            juce::Rectangle<float> keyRect (int n) const noexcept
+            {
+                const float x = x0 + (float) whitesBefore (n) * w;
+                return isBlack (n) ? juce::Rectangle<float> (x - w * 0.32f, 0.0f, w * 0.64f, h * 0.6f)
+                                   : juce::Rectangle<float> (x, 0.0f, w, h);
+            }
+        };
+
+        Frame layout() const
+        {
+            Frame f;
+            f.low = shownLow;
+            f.h = (float) getHeight();
+            int whites = 0;
+            for (int n = shownLow; n <= shownLow + Engine::kChordSpan; ++n) if (! isBlack (n)) ++whites;
+            const float padL = isBlack (shownLow) ? 0.4f : 0.0f, padR = isBlack (shownLow + Engine::kChordSpan) ? 0.4f : 0.0f;
+            f.w = (float) getWidth() / ((float) whites + padL + padR);
+            f.x0 = padL * f.w;
+            return f;
+        }
+
+        int keyAt (juce::Point<float> at) const
+        {
+            const auto f = layout();
+            for (int n = shownLow; n <= shownLow + Engine::kChordSpan; ++n)
+                if (isBlack (n) && f.keyRect (n).contains (at)) return n;
+            for (int n = shownLow; n <= shownLow + Engine::kChordSpan; ++n)
+                if (! isBlack (n) && f.keyRect (n).contains (at.withY (f.h * 0.9f))) return n;
+            return at.x < f.x0 ? shownLow : shownLow + Engine::kChordSpan;
+        }
+
+        void press (int n)
+        {
+            if (n == lit) return;
+            lit = n;
+            proc.engine().setChordKey (n % 12 == rootKey() ? -1 : n % 12);    // the root: as written
+            shownKey = -2;     // repaint now
+            refresh();
+            if (onChange) onChange();
+        }
+
+        static void mark (juce::Graphics& g, juce::Rectangle<float> r, bool isLit)
+        {
+            g.setColour (isLit ? juce::Colours::black.withAlpha (0.7f) : win::led);
+            const float d = juce::jmin (8.0f, r.getWidth() * 0.4f);
+            g.fillEllipse (r.getCentreX() - d * 0.5f, r.getBottom() - d - 4.0f, d, d);
+        }
+
+        ZodiakProcessor& proc;
+        int lit = -1, shownKey = -2, shownRoot = -1, shownLow = 36;
     };
 
     class TransportPanel final : public juce::Component
     {
     public:
-        explicit TransportPanel (ZodiakProcessor& p) : proc (p), tempo (p)
+        explicit TransportPanel (ZodiakProcessor& p) : proc (p), tempo (p), chord (p)
         {
+            for (int k = 0; k < 12; ++k) rootBox.addItem (keyName (k), k + 1);
+            rootBox.setTooltip ("ROOT KEY: the key the rolls are written in.  The chord keyboard moves them from here.");
+            rootBox.onChange = [this]
+            {
+                proc.engine().master (mpRoot).store ((float) (rootBox.getSelectedId() - 1));
+                chord.refresh();
+                repaint (chordCaption);
+            };
+            chord.onChange = [this] { repaint (chordCaption); };
+            addAndMakeVisible (rootBox);
+            addAndMakeVisible (chord);
+            linkTarget (rootBox, proc, link::Target::master (mpRoot));
+
+            // The lowest key the chord moves (a real MIDI note): the notes under it stay
+            for (auto* box : { &lowBox })
+            {
+                box->setInputRestrictions (3, "0123456789");
+                box->setJustification (juce::Justification::centred);
+                box->setFont (font (16.0f, true));
+                box->setSelectAllWhenFocused (true);
+                box->setColour (juce::TextEditor::backgroundColourId, win::well);
+                box->setColour (juce::TextEditor::textColourId, win::led);
+                box->setColour (juce::TextEditor::outlineColourId, juce::Colour (0xFF4A4F57));
+                box->setColour (juce::TextEditor::focusedOutlineColourId, win::led);
+                box->setTooltip ("MIN KEY: the lowest roll note the chord moves (a MIDI note, 0 to 103; 60 is C4).  Notes from it up "
+                                 "follow the chord and never go under it (the octave above instead); notes under it (keyswitches) stay.");
+                box->onReturnKey = [this, box] { setRange (box->getText().getIntValue()); box->giveAwayKeyboardFocus(); };
+                box->onFocusLost = [this, box] { setRange (box->getText().getIntValue()); };
+                box->onEscapeKey = [this, box] { showRange (true); box->giveAwayKeyboardFocus(); };
+                addAndMakeVisible (*box);
+            }
+            showRange (true);
+
             rewindBtn.setTooltip ("Rewind: back to bar 1");
             playBtn.setTooltip ("Play (Zodiak's own clock)");
             stopBtn.setTooltip ("Stop");
@@ -1160,6 +1422,12 @@ namespace zodiak::ui
             playBtn.setLit (playing);
             followBtn.setToggleState (eng.followsDaw(), juce::dontSendNotification);
             tempo.refresh();
+
+            const int root = juce::jlimit (0, 11, (int) std::lround (eng.master (mpRoot).load()));
+            if (rootBox.getSelectedId() != root + 1) rootBox.setSelectedId (root + 1, juce::dontSendNotification);
+            showRange (false);
+            chord.refresh();
+            if (const auto t = chord.chordText(); t != shownChord) { shownChord = t; repaint (chordCaption); }
 
             const auto text = positionText (playing || eng.position() > 0.0 ? eng.position() : 0.0, eng.beatsPerBar());
             if (text != shownPosition)
@@ -1191,6 +1459,11 @@ namespace zodiak::ui
             caption (lcd, "BAR . BEAT . STEP");
             caption (tempo.getBounds(), "TEMPO");
             caption (followBtn.getBounds(), "PLAY / STOP");
+            caption (rootBox.getBounds(), "ROOT KEY");
+            g.drawText ("MIN KEY", minLabel, juce::Justification::centredLeft, false);
+            g.drawText ("CHORD  -  ONE FINGER", chordCaption, juce::Justification::centredLeft, false);
+            g.setColour (win::led);
+            g.drawText (shownChord, chordCaption, juce::Justification::centredRight, false);
 
             // The song's place
             const auto l = lcd.toFloat();
@@ -1205,9 +1478,9 @@ namespace zodiak::ui
 
         void resized() override
         {
+            // From the left, after its name; the chord keyboard in the rest
             const int top = 30, h = 62, gap = 44;
-            const int total = 3 * 92 + 2 * 10 + gap + 330 + gap + 250 + gap + 250;
-            int x = (getWidth() - total) / 2;
+            int x = 150;
             for (auto* btn : { &rewindBtn, &playBtn, &stopBtn })
             {
                 btn->setBounds (x, top, 92, h);
@@ -1218,10 +1491,39 @@ namespace zodiak::ui
             x += 330 + gap;
             tempo.setBounds (x, top, 250, h);
             x += 250 + gap;
-            followBtn.setBounds (x, top, 250, h);
+            followBtn.setBounds (x, top, 200, h);
+            x += 200 + gap;
+
+            // The root key, and under it the chord's lowest key
+            rootBox.setBounds (x, top - 2, 124, 30);
+            minLabel = { x, top + 32, 70, 30 };
+            lowBox.setBounds (x + 72, top + 32, 52, 30);
+            x += 124 + 24;
+            const int right = getWidth() - 16;
+            chord.setBounds (x, top - 4, juce::jmax (140, right - x), h + 4 + 2);
+            chordCaption = juce::Rectangle<int> (chord.getX(), 6, chord.getWidth(), 20);
         }
 
     private:
+        // The lowest key as the engine has it (not over one being typed in)
+        void showRange (bool force)
+        {
+            const int low = proc.engine().chordLow();
+            for (auto* box : { &lowBox })
+            {
+                if (! force && box->hasKeyboardFocus (true)) continue;
+                const auto text = juce::String (low);
+                if (box->getText() != text) box->setText (text, false);
+            }
+        }
+
+        void setRange (int low)
+        {
+            proc.engine().master (mpChordLow).store ((float) juce::jlimit (0, 103, low));
+            showRange (true);
+            chord.refresh();
+        }
+
         static juce::String positionText (double ppq, int beatsPerBar)
         {
             ppq = std::max (0.0, ppq);
@@ -1237,8 +1539,11 @@ namespace zodiak::ui
         TransportButton rewindBtn { TransportButton::rewind }, playBtn { TransportButton::play }, stopBtn { TransportButton::stop };
         TempoBox tempo;
         FollowButton followBtn;
-        juce::Rectangle<int> lcd;
-        juce::String shownPosition;
+        juce::ComboBox rootBox;
+        juce::TextEditor lowBox;
+        ChordKeys chord;
+        juce::Rectangle<int> lcd, chordCaption, minLabel;
+        juce::String shownPosition, shownChord;
     };
 }
 
@@ -1248,13 +1553,11 @@ ZodiakEditor::ZodiakEditor (ZodiakProcessor& p)
 {
     addAndMakeVisible (content);
 
-    styleLabel (logoLbl, 36.0f, win::text).setText ("ZODIAK", juce::dontSendNotification);
-    styleLabel (subLbl, 13.0f, win::dim, false).setText ("FANAN GROOVE BOX", juce::dontSendNotification);
     styleLabel (setLbl, 15.0f, win::dim, false).setText ("Set:", juce::dontSendNotification);
     styleLabel (setName, 19.0f, win::text);
     styleLabel (sizeLbl, 15.0f, win::dim, false).setText ("UI size", juce::dontSendNotification);
     sizeLbl.setJustificationType (juce::Justification::centredRight);
-    for (auto* l : { &logoLbl, &subLbl, &setLbl, &setName, &sizeLbl }) content.addAndMakeVisible (*l);
+    for (auto* l : { &setLbl, &setName, &sizeLbl }) content.addAndMakeVisible (*l);
 
     for (auto* b : { &newBtn, &loadBtn, &saveBtn, &saveAsBtn })
     {
@@ -1352,10 +1655,9 @@ void ZodiakEditor::layoutContent()
     content.setBounds (0, 0, kWidth, kHeight);
 
     // The header
-    logoLbl.setBounds (24, 8, 170, 40);
-    subLbl.setBounds (26, 46, 200, 18);
-    setLbl.setBounds (250, 20, 40, 32);
-    setName.setBounds (292, 20, 380, 32);
+    // (Zodiak's name is in the mode bar, in the middle)
+    setLbl.setBounds (24, 20, 40, 32);
+    setName.setBounds (66, 20, 606, 32);
     int x = 690;
     for (auto* b : { &newBtn, &loadBtn, &saveBtn, &saveAsBtn })
     {
@@ -1390,7 +1692,6 @@ void ZodiakEditor::refreshAll()
     saveBtn.setEnabled (proc.setFile() != juce::File());
     for (auto& r : rows) r->refresh();
     mixer->rebuild();
-    modeBar->setSet (proc.setName());
     showLowVel();
 }
 

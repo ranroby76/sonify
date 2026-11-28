@@ -12,7 +12,7 @@
 #include "ZodiakFx.h"
 #include "ZodiakGrexFx.h"
 #include "../SonifySpace.h"
-#include "StyleDucker.h"
+#include "../LiveShow.h"     // the Dyn EQ: the Live Show's ducker
 
 //==============================================================================
 //  ZodiakNodes.h  —  the kinds of node a channel's graph (ZodiakGraph.h) holds,
@@ -28,12 +28,16 @@
 //      Sync Delay      SYNC on: a note value; off: milliseconds
 //      Saturator       Tape / Tube / Fuzz / Clip (anti-aliased waveshaping)
 //      Reverb          Sonify's reverb, nine voicings (Greyhole the ninth)
-//      Dyn EQ          Grex's dynamic EQ: its two points keyed by its SC input
+//      Dyn EQ          the Live Show's dynamic EQ: four bells, keyed
+//                      by its SC input
 //      Phaser          Grex's phaser
 //      Wah             Grex's auto-wah
 //      Feedback        the only way a cable may close a loop: what comes in
 //                      goes out one block later, at its level
-//      Sidechain In    another channel's sound (its graph's output), as a source
+//      Sidechain In    the other channels' sidechain sends, each on or off at its own
+//                      gain, summed: a source (its output pin orange: a key)
+//      Sidechain Out   what is wired into it is this channel's sidechain send: the
+//                      sound the other channels' Sidechain In nodes may take
 //      Output          the end of the graph: into the mixer strip
 //
 //  Each built-in node's settings are atomics (the windows write them, the
@@ -47,21 +51,21 @@ namespace zodiak::graph
     enum NodeType : int
     {
         ntInstrument = 0, ntPlugin, ntVowel, ntFilter, ntGate, ntDelay, ntSaturator, ntReverb,
-        ntDynEq, ntPhaser, ntWah, ntFeedback, ntKey, ntOutput,
+        ntDynEq, ntPhaser, ntWah, ntFeedback, ntKey, ntOutput, ntScOut,
         kNumNodeTypes
     };
 
     inline const char* typeName (int t) noexcept
     {
         static const char* n[kNumNodeTypes] = { "VSTi", "VST FX", "Vowel", "Filter", "Trance Gate", "Sync Delay", "Saturator",
-                                                "Reverb", "Dyn EQ", "Phaser", "Wah", "Feedback", "Sidechain In", "Output" };
+                                                "Reverb", "Dyn EQ", "Phaser", "Wah", "Feedback", "Sidechain In", "Output", "Sidechain Out" };
         return t >= 0 && t < kNumNodeTypes ? n[t] : "";
     }
 
     inline const char* typeId (int t) noexcept
     {
         static const char* n[kNumNodeTypes] = { "vsti", "vstfx", "vowel", "filter", "gate", "delay", "saturator",
-                                                "reverb", "dyneq", "phaser", "wah", "feedback", "key", "output" };
+                                                "reverb", "dyneq", "phaser", "wah", "feedback", "key", "output", "scout" };
         return t >= 0 && t < kNumNodeTypes ? n[t] : "";
     }
 
@@ -81,7 +85,7 @@ namespace zodiak::graph
         return t == ntDynEq ? 2 : 1;
     }
 
-    inline bool hasOutputPin (int t) noexcept     { return t != ntOutput; }
+    inline bool hasOutputPin (int t) noexcept     { return t != ntOutput && t != ntScOut; }
 
     //==========================================================================
     //  A built-in node's setting
@@ -96,7 +100,12 @@ namespace zodiak::graph
         int   kind;                 // pkContinuous, pkStepped, pkToggle, pkMask
     };
 
-    static constexpr int kMaxNodeParams = 16;
+    static constexpr int kMaxNodeParams = 48;      // the Dyn EQ has the most
+    static constexpr int kDynEqParams = 36;        // four bells of nine (the Live Show's level point is not used)
+
+    /** The Sidechain In's settings: channel c's switch, and its send gain (dB). */
+    inline constexpr int keyOnParam (int c) noexcept     { return c; }
+    inline constexpr int keyGainParam (int c) noexcept   { return kNumChannels + c; }
     static constexpr int kNumSatModes = 4;
 
     inline const char* satModeName (int m) noexcept
@@ -161,27 +170,28 @@ namespace zodiak::graph
             { "damp",    "Damp",    0.0f, 1.0f, 0.5f, 0.5f, "", 1.0f, pkContinuous },
             { "pre",     "Pre-delay", 0.0f, 250.0f, 20.0f, 20.0f, "ms", 0.5f, pkContinuous },
             { "mix",     "Mix",     0.0f, 1.0f, 0.0f, 0.3f, "", 1.0f, pkContinuous } };
-        // The Dyn EQ's two points as the groove box ships them: the low end a kick
-        // takes from a bass, the body a snare or a lead takes from a pad - each at
-        // a working depth, so a key wired into SC is heard at once (nothing on SC:
-        // it rests)
+        // The Dyn EQ: the Live Show's (LiveShow::Ducker), keyed by its SC input.
+        // Four bell points, each an EQ bell with a level of its own (Gain: silence,
+        // 0.5 as it is, 1 for 25 dB up) going down from there as far as the key in
+        // that same band asks for, no further than its Duck (the Live Show's level
+        // point is left off).  In the Live Show's order
+        // (bell1On .. bell4Release), its defaults: nothing on SC, it is as it came.
+#define ZODIAK_DYNEQ_BELL(n, f, q, duck, thr, att, rel) \
+            { "b" #n "On",      "Point " #n " On",        0.0f, 1.0f, 1.0f, 1.0f, "", 1.0f, pkToggle }, \
+            { "b" #n "Freq",    "Point " #n " Freq",      60.0f, 12000.0f, f, f, "Hz", 0.3f, pkContinuous }, \
+            { "b" #n "Q",       "Point " #n " Q",         0.3f, 6.0f, q, q, "", 0.5f, pkContinuous }, \
+            { "b" #n "Gain",    "Point " #n " Gain",      0.0f, 1.0f, 0.5f, 0.5f, "vol", 1.0f, pkContinuous }, \
+            { "b" #n "Duck",    "Point " #n " Duck",      0.0f, 1.0f, duck, duck, "vol", 1.0f, pkContinuous }, \
+            { "b" #n "Thresh",  "Point " #n " Threshold", -70.0f, 0.0f, thr, thr, "dB", 1.0f, pkContinuous }, \
+            { "b" #n "Ratio",   "Point " #n " Ratio",     1.0f, 10.0f, 2.5f, 2.5f, ":1", 0.5f, pkContinuous }, \
+            { "b" #n "Attack",  "Point " #n " Attack",    1.0f, 200.0f, att, att, "ms", 0.4f, pkContinuous }, \
+            { "b" #n "Release", "Point " #n " Release",   20.0f, 2000.0f, rel, rel, "ms", 0.4f, pkContinuous }
         inline constexpr P dyneq[] = {
-            { "b1_on",  "Point 1 On",     0.0f, 1.0f, 1.0f, 1.0f, "", 1.0f, pkToggle },
-            { "b1_freq","Point 1 Freq",   40.0f, 16000.0f, 100.0f, 100.0f, "Hz", 0.3f, pkContinuous },
-            { "b1_q",   "Point 1 Q",      0.3f, 8.0f, 0.8f, 0.8f, "", 0.5f, pkContinuous },
-            { "b1_depth","Point 1 Depth", 0.0f, 24.0f, 12.0f, 12.0f, "dB", 1.0f, pkContinuous },
-            { "b1_thr", "Point 1 Thresh", -60.0f, 0.0f, -32.0f, -32.0f, "dB", 1.0f, pkContinuous },
-            { "b1_ratio","Point 1 Ratio", 1.0f, 20.0f, 6.0f, 6.0f, ":1", 0.5f, pkContinuous },
-            { "b1_att", "Point 1 Attack", 0.5f, 200.0f, 2.0f, 2.0f, "ms", 0.4f, pkContinuous },
-            { "b1_rel", "Point 1 Release",20.0f, 1000.0f, 160.0f, 160.0f, "ms", 0.4f, pkContinuous },
-            { "b2_on",  "Point 2 On",     0.0f, 1.0f, 1.0f, 1.0f, "", 1.0f, pkToggle },
-            { "b2_freq","Point 2 Freq",   40.0f, 16000.0f, 1500.0f, 1500.0f, "Hz", 0.3f, pkContinuous },
-            { "b2_q",   "Point 2 Q",      0.3f, 8.0f, 0.9f, 0.9f, "", 0.5f, pkContinuous },
-            { "b2_depth","Point 2 Depth", 0.0f, 24.0f, 6.0f, 6.0f, "dB", 1.0f, pkContinuous },
-            { "b2_thr", "Point 2 Thresh", -60.0f, 0.0f, -32.0f, -32.0f, "dB", 1.0f, pkContinuous },
-            { "b2_ratio","Point 2 Ratio", 1.0f, 20.0f, 4.0f, 4.0f, ":1", 0.5f, pkContinuous },
-            { "b2_att", "Point 2 Attack", 0.5f, 200.0f, 4.0f, 4.0f, "ms", 0.4f, pkContinuous },
-            { "b2_rel", "Point 2 Release",20.0f, 1000.0f, 140.0f, 140.0f, "ms", 0.4f, pkContinuous } };
+            ZODIAK_DYNEQ_BELL (1, 450.0f,  1.2f, 0.4207f, -40.0f, 15.0f, 300.0f),
+            ZODIAK_DYNEQ_BELL (2, 2600.0f, 1.4f, 0.3749f, -42.0f, 10.0f, 250.0f),
+            ZODIAK_DYNEQ_BELL (3, 1100.0f, 1.2f, 0.5f,    -40.0f, 12.0f, 280.0f),
+            ZODIAK_DYNEQ_BELL (4, 6000.0f, 1.4f, 0.5f,    -44.0f,  8.0f, 220.0f) };
+#undef ZODIAK_DYNEQ_BELL
         inline constexpr P phaser[] = {
             { "rate",  "Rate",      0.05f, 4.0f, 1.6f, 1.6f, "Hz", 0.5f, pkContinuous },
             { "depth", "Depth",     0.0f, 1.0f, 0.8f, 0.8f, "", 1.0f, pkContinuous },
@@ -197,11 +207,31 @@ namespace zodiak::graph
         inline constexpr P feedback[] = {
             { "level",  "Level",    0.0f, 1.0f, 0.5f, 0.5f, "", 1.0f, pkContinuous },
             { "invert", "Invert",   0.0f, 1.0f, 0.0f, 0.0f, "", 1.0f, pkToggle } };
+        // The Sidechain In: one switch and one send gain per channel (its own
+        // switch is never heard: a channel doesn't key itself).  Params 0..7 the
+        // switches, 8..15 the gains
         inline constexpr P key[] = {
-            { "source", "Channel",  0.0f, (float) (kNumChannels - 1), 0.0f, 0.0f, "", 1.0f, pkStepped },
-            { "gain",   "Gain",     -24.0f, 24.0f, 0.0f, 0.0f, "dB", 1.0f, pkContinuous } };
+            { "on1", "Ch 1", 0.0f, 1.0f, 0.0f, 0.0f, "", 1.0f, pkToggle },
+            { "on2", "Ch 2", 0.0f, 1.0f, 0.0f, 0.0f, "", 1.0f, pkToggle },
+            { "on3", "Ch 3", 0.0f, 1.0f, 0.0f, 0.0f, "", 1.0f, pkToggle },
+            { "on4", "Ch 4", 0.0f, 1.0f, 0.0f, 0.0f, "", 1.0f, pkToggle },
+            { "on5", "Ch 5", 0.0f, 1.0f, 0.0f, 0.0f, "", 1.0f, pkToggle },
+            { "on6", "Ch 6", 0.0f, 1.0f, 0.0f, 0.0f, "", 1.0f, pkToggle },
+            { "on7", "Ch 7", 0.0f, 1.0f, 0.0f, 0.0f, "", 1.0f, pkToggle },
+            { "on8", "Ch 8", 0.0f, 1.0f, 0.0f, 0.0f, "", 1.0f, pkToggle },
+            { "gain1", "Ch 1 Gain", -60.0f, 6.0f, 0.0f, 0.0f, "dB", 1.0f, pkContinuous },
+            { "gain2", "Ch 2 Gain", -60.0f, 6.0f, 0.0f, 0.0f, "dB", 1.0f, pkContinuous },
+            { "gain3", "Ch 3 Gain", -60.0f, 6.0f, 0.0f, 0.0f, "dB", 1.0f, pkContinuous },
+            { "gain4", "Ch 4 Gain", -60.0f, 6.0f, 0.0f, 0.0f, "dB", 1.0f, pkContinuous },
+            { "gain5", "Ch 5 Gain", -60.0f, 6.0f, 0.0f, 0.0f, "dB", 1.0f, pkContinuous },
+            { "gain6", "Ch 6 Gain", -60.0f, 6.0f, 0.0f, 0.0f, "dB", 1.0f, pkContinuous },
+            { "gain7", "Ch 7 Gain", -60.0f, 6.0f, 0.0f, 0.0f, "dB", 1.0f, pkContinuous },
+            { "gain8", "Ch 8 Gain", -60.0f, 6.0f, 0.0f, 0.0f, "dB", 1.0f, pkContinuous } };
 
         template <size_t N> constexpr int count (const P (&)[N]) noexcept   { return (int) N; }
+        static_assert (sizeof (key) / sizeof (key[0]) == 2 * kNumChannels, "a switch and a gain per channel");
+        static_assert (sizeof (dyneq) / sizeof (dyneq[0]) == kDynEqParams && LiveShow::levelOn - LiveShow::bell1On == kDynEqParams,
+                       "the Dyn EQ's settings are the Live Show's, in its order");
     }
 
     /** A built-in node's settings (none for the VSTi, VST FX and Output). */
@@ -264,7 +294,6 @@ namespace zodiak::graph
             case ntDelay:     if (id == "note") return delayNote (v).name; break;
             case ntSaturator: if (id == "mode") return satModeName (i); break;
             case ntReverb:    if (id == "voicing") return reverbVoicingName (i); break;
-            case ntKey:       if (id == "source") return "Ch " + juce::String (i + 1); break;
             default: break;
         }
 
@@ -274,6 +303,11 @@ namespace zodiak::graph
         if (unit == "dB")  return (v > 0.0f ? "+" : "") + juce::String (v, 1) + " dB";
         if (unit == ":1")  return juce::String (v, 1) + ":1";
         if (unit == "oct") return (v > 0.0f ? "+" : "") + juce::String (v, 1) + " oct";
+        if (unit == "vol")         // the Live Show's level: silence, 0.5 as it is, 1 for +25 dB
+        {
+            const float db = juce::Decibels::gainToDecibels (LiveShow::trackVolumeGain (v), -100.0f);
+            return db <= -99.0f ? juce::String ("-inf") : (db > 0.05f ? "+" : "") + juce::String (db, 1) + " dB";
+        }
         if (info->max <= 1.0f && info->min >= -1.0f) return juce::String ((int) std::lround (v * 100.0f)) + "%";
         return juce::String (v, 2);
     }
@@ -295,7 +329,14 @@ namespace zodiak::graph
             case ntPhaser:    return t (0) + "  " + t (3);
             case ntWah:       return t (3) + "  " + t (5);
             case ntFeedback:  return t (0) + (v[1].load() >= 0.5f ? "  inverted" : "");
-            case ntKey:       return t (0) + "  " + t (1);
+            case ntKey:
+            {
+                juce::StringArray on;
+                for (int c = 0; c < kNumChannels; ++c)
+                    if (v[keyOnParam (c)].load (std::memory_order_relaxed) >= 0.5f) on.add (juce::String (c + 1));
+                return on.isEmpty() ? juce::String ("no source") : "from Ch " + on.joinIntoString (", ");
+            }
+            case ntScOut:     return "send out";
             default:          return {};
         }
     }
@@ -607,28 +648,54 @@ namespace zodiak::graph
         };
 
         //======================================================================
-        //  DYN EQ: Grex's dynamic EQ, keyed by its SC input (nothing wired
-        //  there: it keys from silence and rests).  Its settings live in the
-        //  ducker itself (the curve's window drags them); the node's values
-        //  are a view of them (Node::get / set).
+        //  DYN EQ: the Live Show's dynamic EQ (LiveShow::Ducker), keyed by its
+        //  SC input as a mono sum (nothing wired there: it keys from silence,
+        //  each bell at its Gain).  Its settings are the node's; they go into
+        //  the ducker's own settings when they move.
         //======================================================================
         class DynEq final : public NodeDsp
         {
         public:
-            DynEq()                                      { ducker.setEnabled (true); }
-            void prepare (double sr, int) override       { ducker.prepare (sr); }
-            void reset() noexcept override               { ducker.reset(); }
+            static constexpr int kFirst = LiveShow::bell1On;    // node setting p is the Live Show's kFirst + p
 
-            void process (float* L, float* R, int n, const float* scL, const float* scR, const Transport&, const float*) noexcept override
+            void prepare (double sr, int maxBlock) override
             {
-                float* main[2] = { L, R };
-                float* side[2] = { const_cast<float*> (scL), const_cast<float*> (scR) };
-                juce::AudioBuffer<float> style (main, 2, n);
-                const juce::AudioBuffer<float> key (side, 2, n);
-                ducker.process (style, key);
+                ducker.prepare (sr);
+                settings.set (LiveShow::levelOn, 0.0f);          // the bells only: the level point stays off
+                side.assign ((size_t) juce::jmax (maxBlock, 4096), 0.0f);
+                last.fill (-1.0e9f);
             }
 
-            ZBetel::StyleDucker ducker;
+            void reset() noexcept override               { ducker.reset(); }
+
+            void process (float* L, float* R, int n, const float* scL, const float* scR, const Transport&, const float* v) noexcept override
+            {
+                for (int p = 0; p < kDynEqParams; ++p)
+                    if (v[p] != last[(size_t) p])
+                    {
+                        last[(size_t) p] = v[p];
+                        settings.set (kFirst + p, v[p]);
+                    }
+
+                for (int done = 0; done < n;)
+                {
+                    const int part = juce::jmin (n - done, (int) side.size());
+                    for (int i = 0; i < part; ++i)
+                        side[(size_t) i] = scL != nullptr ? 0.5f * (scL[done + i] + scR[done + i]) : 0.0f;
+                    ducker.process (L + done, R + done, side.data(), part, settings, true);
+                    done += part;
+                }
+            }
+
+            /** For the window: a point's gain now (dB) and how loud the key is in its band. */
+            float gainDb (int point) const noexcept      { return ducker.getGainDb (point); }
+            float keyDb (int point) const noexcept       { return ducker.getVoiceLevel (point); }
+
+        private:
+            LiveShow::Ducker ducker;
+            LiveShow::Settings<LiveShow::numMasterParams> settings { LiveShow::masterSpecs() };
+            std::vector<float> side;
+            std::array<float, kDynEqParams> last {};
         };
 
         //======================================================================

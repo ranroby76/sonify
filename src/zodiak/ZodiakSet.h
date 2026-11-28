@@ -13,11 +13,11 @@
 //  (<Sonify's folder>\Zodiak\Sets\<name>.zset; Sonify's folder is
 //  %APPDATA%\Fanan\Sonify), as Grex's .bset is for Grex.
 //
-//      <ZODIAKSET version="5" name>
-//        <MASTER volume pan mute tempo follow_daw low_velocity open>
-//          <FX type="wah"|"phaser"|"plugin" on ...> (plugin state) </FX>   the master's VST FX
+//      <ZODIAKSET version="7" name>
+//        <MASTER volume pan mute tempo follow_daw low_velocity root_key chord_low open>
+//          <FX type="wah"|"phaser"|"drive"|"width"|"limiter"|"plugin" on ...> (plugin state) </FX>   the master's VST FX
 //        </MASTER>
-//        <CHANNEL index bank variation transpose octave volume pan mute solo>
+//        <CHANNEL index bank variation transpose octave volume pan mute solo on drums>
 //          <MACRO slot dest value />                     x 9: dest "chan.octave",
 //                                                        "node.<uid>.<setting>", or "none"
 //          <GRAPH>                                       the channel's graph, whole
@@ -37,9 +37,14 @@
 //  The DAW's project keeps the whole set inside it.  Numbers keep 2 decimals
 //  (a node's settings 4: a cutoff's place matters).
 //
-//  VERSIONS: 5 is the graph's.  An older set (Zax ZE and I3Q, the chain, the
-//  master reverb, songs) gives its mixer, its transport, its master VST FX and
-//  its patterns; every channel gets the default graph.
+//  VERSIONS: 5 is the graph's; 6 the sidechain's (a Sidechain In of eight
+//  switches and gains, and a Sidechain Out: a 5 set's graphs get them, its
+//  one-channel Sidechain In switched on for that channel, and that channel
+//  sending what its Output hears).  An older set (Zax ZE and I3Q, the chain,
+//  the master reverb, songs) gives its mixer, its transport, its master VST FX
+//  and its patterns; every channel gets the default graph.  7: the master's VST
+//  FX may hold the Live Show's Drive, Stereo Width and Limiter (type "drive",
+//  "width", "limiter"); an older set's master gets the three, each off.
 //
 //  Message thread only.
 //==============================================================================
@@ -48,7 +53,7 @@ namespace zodiak::sets
 {
     inline constexpr const char* kExtension = ".zset";
     inline constexpr const char* kTag       = "ZODIAKSET";
-    inline constexpr int         kVersion   = 5;
+    inline constexpr int         kVersion   = 7;
 
     inline juce::File zodiakFolder()  { return SettingsFolder::get().getChildFile ("Zodiak"); }
     inline juce::File folder()        { return zodiakFolder().getChildFile ("Sets"); }
@@ -137,13 +142,38 @@ namespace zodiak::sets
                 continue;
             }
 
-            const int kind = type == "phaser" ? inserts::kPhaser : type == "wah" ? inserts::kWah : -1;
+            const int kind = inserts::kindFromId (type);
             if (kind < 0) continue;
 
             // A built-in one keeps its place among the plugins: it waits its turn
             p.builtInKind = kind;
             p.name = inserts::kindName (kind);
             p.state = e->toString (juce::XmlElement::TextFormat().singleLine().withoutHeader());
+            plugins.push_back (p);
+        }
+    }
+
+    /** What a new set's master has in its VST FX: the Live Show's Drive, Stereo Width
+        and Limiter, each off (switched on by hand). */
+    inline constexpr int kSeededInserts[] = { inserts::kDrive, inserts::kWidth, inserts::kLimiter };
+
+    inline void seedInserts (rack::Rack& r)
+    {
+        for (int k : kSeededInserts)
+            if (auto* ins = r.findInsert (r.addBuiltIn (k))) ins->on.store (false);
+    }
+
+    /** The same, waiting their turn after an older set's own (they load in order). */
+    inline void seedInserts (std::vector<PluginToLoad>& plugins)
+    {
+        for (int k : kSeededInserts)
+        {
+            PluginToLoad p;
+            p.channel = -1;
+            p.on = false;
+            p.builtInKind = k;
+            p.name = inserts::kindName (k);
+            p.state = "<FX/>";
             plugins.push_back (p);
         }
     }
@@ -170,6 +200,40 @@ namespace zodiak::sets
     //==========================================================================
     //  A channel's graph
     //==========================================================================
+    /** A Sidechain In (bottom left) and a Sidechain Out (under the Output), each
+        when the graph has none: an older set's graph. */
+    inline void addSidechainEnds (graph::Graph& g)
+    {
+        bool hasIn = false, hasOut = false;
+        float left = 1.0e9f, bottom = 0.0f;
+        for (auto& n : g.nodeList())
+        {
+            hasIn  = hasIn  || n->type == graph::ntKey;
+            hasOut = hasOut || n->type == graph::ntScOut;
+            left = juce::jmin (left, n->pos.x);
+            bottom = juce::jmax (bottom, n->pos.y);
+        }
+        const float y = juce::jmax (graph::kSideRowY, bottom + 180.0f);
+        if (! hasIn)  g.addNode (graph::ntKey, { left < 1.0e8f ? left : 40.0f, y }, false);
+        if (! hasOut)
+            if (auto* o = g.output()) g.addNode (graph::ntScOut, { o->pos.x, y }, false);
+    }
+
+    /** A channel an older set's Sidechain In heard: what its Output hears goes
+        into its Sidechain Out too (its sound was the key then). */
+    inline void sendLikeBefore (graph::Graph& g)
+    {
+        auto* o = g.output();
+        graph::Node* so = nullptr;
+        for (auto& n : g.nodeList())
+            if (n->type == graph::ntScOut) { so = n.get(); break; }
+        if (o == nullptr || so == nullptr || g.isSending()) return;
+        std::vector<int> into;
+        for (auto& w : g.wireList())
+            if (w.dst == o->uid) into.push_back (w.src);
+        for (int src : into) g.connect (src, so->uid, graph::kPinMain);
+    }
+
     inline void captureGraph (const graph::Graph& g, juce::XmlElement& into)
     {
         auto* e = into.createNewChildElement ("GRAPH");
@@ -214,8 +278,46 @@ namespace zodiak::sets
         }
     }
 
-    /** A graph from its set: its nodes (the plugins listed, to be loaded), its cables. */
-    inline void applyGraph (graph::Graph& g, const juce::XmlElement& e, int ch, std::vector<PluginToLoad>& plugins)
+    /** A Dyn EQ an older set had (Grex's: two points, p_b1_* and p_b2_*) as the Live
+        Show's: its points are bells 1 and 2 (where they sat, how wide, how they heard
+        the key, their Depth as how low the key takes them); bells 3 and 4 off. */
+    inline void oldDynEq (graph::Node& n, const juce::XmlElement& x)
+    {
+        // Track Volume's place for a gain (LiveShow::trackVolumeGain, backwards)
+        auto place = [] (float db)
+        {
+            const float g = juce::Decibels::decibelsToGain (db, -100.0f);
+            return g >= 1.0f ? 0.5f + 0.5f * juce::jmin (1.0f, db / 25.0f) : 0.5f * std::sqrt (g);
+        };
+        auto set = [&n] (const char* id, float v)
+        {
+            const int p = n.paramFromId (id);
+            if (p >= 0) n.set (p, v);
+        };
+        for (int b = 1; b <= 2; ++b)
+        {
+            const juce::String o ("p_b" + juce::String (b) + "_"), to ("b" + juce::String (b));
+            auto old = [&] (const char* field, double def) { return (float) x.getDoubleAttribute (o + field, def); };
+            set ((to + "On").toRawUTF8(),      old ("on", 1.0));
+            set ((to + "Freq").toRawUTF8(),    old ("freq", b == 1 ? 100.0 : 1500.0));
+            set ((to + "Q").toRawUTF8(),       old ("q", 0.8));
+            set ((to + "Gain").toRawUTF8(),    0.5f);
+            set ((to + "Duck").toRawUTF8(),    place (-old ("depth", 12.0)));
+            set ((to + "Thresh").toRawUTF8(),  old ("thr", -32.0));
+            set ((to + "Ratio").toRawUTF8(),   old ("ratio", 4.0));
+            set ((to + "Attack").toRawUTF8(),  old ("att", 2.0));
+            set ((to + "Release").toRawUTF8(), old ("rel", 160.0));
+        }
+        set ("b3On", 0.0f);
+        set ("b4On", 0.0f);
+    }
+
+    /** A graph from its set: its nodes (the plugins listed, to be loaded), its cables.
+        A set before 6 had a Sidechain In of one channel (p_source, p_gain): it is
+        switched on for that channel, and the channel is marked in `heard` (it is to
+        send).  Its graph gets the Sidechain In and Out it lacked. */
+    inline void applyGraph (graph::Graph& g, const juce::XmlElement& e, int ch, std::vector<PluginToLoad>& plugins,
+                            int version = kVersion, int* heard = nullptr)
     {
         g.clear();
         for (const auto* x : e.getChildWithTagNameIterator ("NODE"))
@@ -248,9 +350,24 @@ namespace zodiak::sets
             for (int p = 0; p < n->numParams(); ++p)
                 if (const auto a = "p_" + n->paramId (p); x->hasAttribute (a))
                     n->set (p, (float) x->getDoubleAttribute (a));
+            if (type == graph::ntDynEq && x->hasAttribute ("p_b1_freq"))
+                oldDynEq (*n, *x);
+            if (type == graph::ntKey && x->hasAttribute ("p_source"))
+            {
+                const int src = juce::jlimit (0, kNumChannels - 1, x->getIntAttribute ("p_source"));
+                if (src != ch)
+                {
+                    n->set (graph::keyOnParam (src), 1.0f);
+                    n->set (graph::keyGainParam (src), juce::jlimit (-60.0f, 6.0f, (float) x->getDoubleAttribute ("p_gain", 0.0)));
+                    if (heard != nullptr) *heard |= 1 << src;
+                }
+            }
         }
         for (const auto* x : e.getChildWithTagNameIterator ("WIRE"))
             g.connect (x->getIntAttribute ("src"), x->getIntAttribute ("dst"), x->getIntAttribute ("pin", graph::kPinMain));
+
+        if (version < 6)
+            addSidechainEnds (g);
     }
 
     //==========================================================================
@@ -311,6 +428,8 @@ namespace zodiak::sets
     {
         for (int p = 0; p < kNumMasterParams; ++p) engine.master (p).store (masterParamInfo (p).def);
         engine.masterRack().clearAll();
+        engine.setChordKey (-1);
+        seedInserts (engine.masterRack());
         engine.patterns().clearAll();
         for (int ch = 0; ch < kNumChannels; ++ch)
         {
@@ -346,6 +465,7 @@ namespace zodiak::sets
         next.name = xml.getStringAttribute ("name", "Set");
         plugins.clear();
         engine.masterRack().clearAll();
+        engine.setChordKey (-1);           // the chord keyboard: as the rolls are written
 
         if (const auto* m = xml.getChildByName ("MASTER"))
         {
@@ -357,9 +477,11 @@ namespace zodiak::sets
             next.masterOpen = m->getBoolAttribute ("open", false);
             applyInserts (*m, plugins);
         }
+        if (version < 7) seedInserts (plugins);     // an older set's master: the Live Show's three, off
 
         engine.patterns().clearAll();
         for (int ch = 0; ch < kNumChannels; ++ch) resetChannel (engine, ch);
+        int heard = 0;         // channels an older set's Sidechain In nodes heard
 
         for (const auto* c : xml.getChildWithTagNameIterator ("CHANNEL"))
         {
@@ -382,10 +504,10 @@ namespace zodiak::sets
 
             auto& g = engine.graph (ch);
             if (const auto* ge = c->getChildByName ("GRAPH"))
-                applyGraph (g, *ge, ch, plugins);
+                applyGraph (g, *ge, ch, plugins, version, &heard);
 
             // The macros: onto the graph as it now is (an older set's: the defaults)
-            if (version >= kVersion)
+            if (version >= 5)
                 for (const auto* e : c->getChildWithTagNameIterator ("MACRO"))
                 {
                     const int k = e->getIntAttribute ("slot", 0) - 1;
@@ -404,6 +526,9 @@ namespace zodiak::sets
                 if (slot >= 0) engine.patterns().set (ch, slot, std::move (pat));
             }
         }
+
+        for (int ch = 0; ch < kNumChannels; ++ch)
+            if ((heard >> ch & 1) != 0) sendLikeBefore (engine.graph (ch));
 
         for (int ch = 0; ch < kNumChannels; ++ch)
             engine.patterns().selectNow (ch, seq::patternIndex (next.bank[(size_t) ch], next.variation[(size_t) ch]));

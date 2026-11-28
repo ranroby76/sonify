@@ -602,6 +602,12 @@ void Workspace::setBuild (BuildState state, const juce::String& status)   { plug
 void Workspace::setExporting (bool exporting)                             { pluginView.setExporting (exporting); }
 void Workspace::setExportingPlugin (bool exporting)                       { pluginView.setExportingPlugin (exporting); }
 void Workspace::setParameters (const juce::Array<ParamControl>& params)   { pluginView.canvas.setParameters (params); }
+void Workspace::setRegistration (std::function<void()> onClicked, bool isRegistered)
+{
+    pluginView.canvas.onRegistrationClicked = std::move (onClicked);
+    pluginView.canvas.setRegistered (isRegistered);
+}
+
 void Workspace::setLayout (const GuiLayout& layout)
 {
     // A new layout may come with changed looks (an undo, Sonify AI): read them again.

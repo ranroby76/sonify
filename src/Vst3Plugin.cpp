@@ -345,6 +345,29 @@ bool Vst3Plugin::showNativeScreen (const juce::String& title)
    #endif
 }
 
+juce::DocumentWindow* Vst3Plugin::getScreenWindow (const juce::String& title, bool& ownsContent, bool& fitsContent)
+{
+   #if FANAN_PLUGIN_WINDOWS
+    if (screenWindow == nullptr)
+    {
+        auto* editor = instance->hasEditor() ? instance->createEditorAndMakeActive() : nullptr;
+
+        if (editor == nullptr)
+            return nullptr;
+
+        screenWindow = std::make_unique<ScreenWindow> (*this, title, editor);
+    }
+
+    screenWindow->setName (title);
+    ownsContent = true;
+    fitsContent = true;
+    return screenWindow.get();
+   #else
+    juce::ignoreUnused (title, ownsContent, fitsContent);
+    return nullptr;
+   #endif
+}
+
 void Vst3Plugin::hideNativeScreen()
 {
    #if FANAN_PLUGIN_WINDOWS

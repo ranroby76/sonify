@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="hub-guide.css">
 <link rel="stylesheet" href="hub-score.css">
 </head>
-<body class="hide-console hide-editor hide-audio-editor booting">
+<body class="hide-console hide-editor hide-audio-editor hide-fxchain booting">
 
 <!-- ============================================================ top bar: internet and account (left), the studios (middle), the logos (right) -->
 <div id="top-bar">
@@ -579,9 +579,14 @@
         <section class="live-panel live-playlist-panel" aria-label="Playlist" data-modes="live stream">
           <header class="live-panel-head">
             <span class="live-panel-title">Playlist</span>
+            <div id="live-playlist-view" class="live-playlist-view" role="radiogroup" aria-label="How the playlist is shown">
+              <button type="button" role="radio" data-view="list" aria-checked="false" title="List: a banner for each track, opening to show its options">List</button>
+              <button type="button" role="radio" data-view="gallery" aria-checked="true" title="Gallery: a slot for each track, three to a row (its e button opens its options)">Gallery</button>
+            </div>
             <span id="live-playlist-count" class="muted small"></span>
             <button id="live-playlist-auto" class="live-playlist-auto" type="button" role="switch" aria-checked="true"
                     title="Auto: the playlist plays itself, each track after the one before (by its timing)">Auto</button>
+            <span class="live-head-break" aria-hidden="true"></span>
             <button id="live-playlist-open" class="plain-button small" type="button" title="Open a playlist you kept">Open&hellip;</button>
             <button id="live-playlist-save" class="plain-button small" type="button" title="Keep the playlist in a file, every track's options with it">Save&hellip;</button>
             <button id="live-playlist-clear" class="plain-button small" type="button" title="Empty the playlist (and the player)">Clear&hellip;</button>
@@ -1420,6 +1425,16 @@
   <div id="console-main" role="group" aria-label="Main channel"></div>
 </section>
 
+<!-- ============================================================ FX chain (hub-fxchain.js): the selected channel's MIDI FX and effects, their screens in a row -->
+<section id="fxchain" aria-label="FX chain">
+  <div class="fxchain-bar">
+    <span id="fxchain-title" class="fxchain-title">FX chain</span>
+    <span class="muted small">As the sound goes: MIDI FX, then the effects. Each one's screen, smaller to fit; scroll for more.</span>
+  </div>
+  <p id="fxchain-empty" class="fxchain-empty" hidden></p>
+  <div id="fxchain-row" class="fxchain-row" role="group" aria-label="The channel's MIDI FX and effects"></div>
+</section>
+
 <!-- ============================================================ transport -->
 <footer id="transport" aria-label="Transport">
   <div id="perf" class="t-group">
@@ -1514,6 +1529,9 @@
     </button>
     <button class="t-button" data-panel="toggleConsole" aria-pressed="false" data-key="toggleConsole" data-tip="Console{key}" title="Console (F3)" aria-label="Console">
       <svg viewBox="0 0 16 16"><path d="M3 2h1.4v12H3zM7.3 2h1.4v12H7.3zM11.6 2H13v12h-1.4z"/><path d="M1.6 9h4.2v2.2H1.6zM5.9 4.5h4.2v2.2H5.9zM10.2 7.5h4.2v2.2h-4.2z"/></svg>
+    </button>
+    <button class="t-button" data-panel="toggleFxChain" aria-pressed="false" title="FX Chain: the selected channel's MIDI FX and effects, their screens in a row" aria-label="FX Chain">
+      <svg viewBox="0 0 16 16"><path d="M1 4h4v8H1zM6 4h4v8H6zM11 4h4v8h-4z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.4 9.5h1.2v1.2H2.4zM7.4 6h1.2v1.2H7.4zM12.4 8h1.2v1.2h-1.2z"/></svg>
     </button>
     <button class="t-button" data-panel="toggleBrowser" aria-pressed="true" data-key="toggleBrowser" data-tip="Browser{key}" title="Browser (F5)" aria-label="Browser">
       <svg viewBox="0 0 16 16"><path d="M1.5 3h5l1.5 1.5h6.5v8.5h-13z"/></svg>
@@ -2453,6 +2471,7 @@
 <script src="hub-panelsize.js"></script>
 <script src="hub-miditools.js"></script>
 <script src="hub-console.js"></script>
+<script src="hub-fxchain.js"></script>
 <script src="hub-editor.js"></script>
 <script src="hub-quantize.js"></script>
 <script src="hub-choir.js"></script>

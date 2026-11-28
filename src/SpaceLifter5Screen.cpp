@@ -115,23 +115,34 @@ namespace
 
         void show (const juce::String& title) override
         {
-            if (window == nullptr)
-                window = std::make_unique<FaceplateWindow> (plugin);
+            if (faceplateWindow == nullptr)
+                faceplateWindow = std::make_unique<FaceplateWindow> (plugin);
 
-            window->setName (title.isNotEmpty() ? title : plugin.getDescriptor().name);
-            window->setVisible (true);
-            window->toFront (true);
+            faceplateWindow->setName (title.isNotEmpty() ? title : plugin.getDescriptor().name);
+            faceplateWindow->setVisible (true);
+            faceplateWindow->toFront (true);
         }
 
         void hide() override
         {
-            if (window != nullptr)
-                window->setVisible (false);
+            if (faceplateWindow != nullptr)
+                faceplateWindow->setVisible (false);
+        }
+
+        juce::DocumentWindow* window (const juce::String& title, bool& ownsContent, bool& fitsContent) override
+        {
+            if (faceplateWindow == nullptr)
+                faceplateWindow = std::make_unique<FaceplateWindow> (plugin);
+
+            faceplateWindow->setName (title.isNotEmpty() ? title : plugin.getDescriptor().name);
+            ownsContent = false;
+            fitsContent = false;
+            return faceplateWindow.get();
         }
 
     private:
         BuiltinPlugin& plugin;
-        std::unique_ptr<FaceplateWindow> window;
+        std::unique_ptr<FaceplateWindow> faceplateWindow;
     };
 }
 

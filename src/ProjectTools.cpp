@@ -1,6 +1,7 @@
 // D:\workspace\Fanan_web_hub\src\ProjectTools.cpp
 
 #include "ProjectTools.h"
+#include "Licences.h"          // a protected plugin keeps its Register button
 #include "GuiLayout.h"
 #include "KnobStudio.h"       // Sonify's gallery (KnobStudio::galleryFolder, readGalleryItem)
 #include "KnobFile.h"
@@ -848,6 +849,10 @@ juce::var ProjectTools::getDefinitions (bool builder) const
                                                                                   + ". Without lookIndex: every rectangular panel, the window's background, light and text colours. "
                                                                                     "It's put on before this call's changes, so they win."));
         props.getDynamicObject()->setProperty ("lookIndex", property ("integer", "With materialLook: the one shape to put it on, by its index in the \"GUI elements\" list."));
+        props.getDynamicObject()->setProperty ("lookRole", property ("string", "With materialLook and no lookIndex: only the panels that play one part in the window take it, "
+                                                                                 "with the text that lies on them: \"background\" (the main background), \"side\" (the side panels), "
+                                                                                 "\"header\" or \"niche\" (the niches the controls sit in). A panel's part is its \"role\", or, "
+                                                                                 "without one, where it lies. So a window can wear walnut side panels, a brushed header and black niches."));
         props.getDynamicObject()->setProperty ("lookControls", property ("boolean", "With materialLook and no lookIndex, only when the user asks for the look's controls too: "
                                                                                    "every knob, slider and switch wears the look's matching 3D controls (the looks \"<look> knob\", "
                                                                                    "\"<look> slider\", \"<look> slider across\", \"<look> button\"; \"<look> lever\" is there for a switch too)."));
@@ -908,7 +913,7 @@ juce::var ProjectTools::getDefinitions (bool builder) const
         phaseItem.getDynamicObject()->setProperty ("required", juce::Array<juce::var> { "title", "builds", "steps", "size" });
 
         auto props = object();
-        props.getDynamicObject()->setProperty ("summary", property ("string", "What the user gets, honestly, in one or two plain sentences in their language."));
+        props.getDynamicObject()->setProperty ("summary", property ("string", "What the user gets, honestly, in one or two plain sentences in their language (at most 400 characters)."));
 
         auto stepsList = property ("array", "This plan's steps in order, at most 12: one file per step, then build and fix, then the panel.");
         stepsList.getDynamicObject()->setProperty ("items", stepItem);
@@ -1067,9 +1072,11 @@ juce::var ProjectTools::getDefinitions (bool builder) const
                          "Makes a 3D look: a knob, button, toggle switch or slider built as a real object (a turned body with its skirt, "
                          "grip, cap and pointer; a cap on its bezel with its light; a fader on its track; a lever on its nut) in "
                          "materials (plastics, rubber, bakelite, brushed and spun aluminium, chrome, steel, gold, brass, copper, "
-                         "anodized, painted metal), rendered, lit by the panel's global light and seen by the panel's camera. Starts "
+                         "anodized, painted metal; a knob also glass, gel and frosted glass, round, a pointer, lobed or "
+                         "flat-sided, with a bar across it, a lamp inside, a lit pointer), rendered, lit by the panel's global light and seen by the panel's camera. Starts "
                          "from a 3D look of the project's (from), or a ready-made one of a kind (kind, preset), and changes the "
-                         "settings given. Saved as the plugin's own look: put it on controls with their \"style\" (edit_layout). "
+                         "settings given: how every 3D look is made this plugin's own (its colours, view and shape), never "
+                         "left as it came from the gallery. Saved as the plugin's own look: put it on controls with their \"style\" (edit_layout). "
                          "Read the 3d-controls and 3d-panel skills before a panel of 3D controls.",
                          props, { "name" }));
     }
@@ -1089,7 +1096,8 @@ juce::var ProjectTools::getDefinitions (bool builder) const
                          "Looks through Sonify's gallery for knobs, sliders or switches (with \"3d\": true, the 3D Gallery's 3D models): "
                          "ready-made designs, every one allowed in any plugin, sold ones too. Lists up to 30, each with its id and "
                          "name. Use it first when the panel needs knobs (or sliders, switches), before designing a look: pick the "
-                         "item whose name suits the plugin's character, then use_gallery_look. Changes nothing.",
+                         "item whose name suits the plugin's character, then use_gallery_look (a 3D one: then make_3d_look "
+                         "from it, to make it this plugin's own). Changes nothing.",
                          props, { "kind" }));
     }
 
@@ -1100,8 +1108,8 @@ juce::var ProjectTools::getDefinitions (bool builder) const
         props.getDynamicObject()->setProperty ("3d", property ("boolean", "true: an item of the 3D Gallery (as find_gallery_looks listed it with \"3d\": true)."));
         tools.add (tool ("use_gallery_look",
                          "Brings a gallery item (from find_gallery_looks) into the plugin as its own look, drawn exactly as in the "
-                         "gallery. Then put it on controls with their \"style\" (edit_layout). A 3D one's settings can then be "
-                         "changed with make_3d_look (from it).",
+                         "gallery. Then put it on controls with their \"style\" (edit_layout). A 3D one is a start: make it "
+                         "this plugin's own with make_3d_look (from it), its colours, view and shape.",
                          props, { "id" }));
     }
 
@@ -1219,6 +1227,11 @@ juce::String ProjectTools::describeProject() const
          << kindRole (info.kind) << "\n"
          << "Its type is the user's choice: never change it. If they ask for something of another type (a MIDI FX while an "
             "instrument is open, say), tell them in one sentence to start a new plugin and choose its type beside Send.\n";
+
+    // Protected (the Protection tab): its panel keeps its Register button.
+    if (Licences::loadProtection (project.getFolder()).isValid())
+        text << "\nIt's protected (a serial registers it): its panel has a Register button ({ \"type\": \"registration\" }). Keep it "
+                "in every GUI you make, where the user put it and as they styled it; Sonify puts one back if it's missing.\n";
 
     // The user's own GUI design: kept as it is (the guide's "The user's own GUI").
     if (isUserGui())
@@ -1965,7 +1978,11 @@ void ProjectTools::run (const juce::String& name, const juce::var& input, Done d
         if (! project.isOpen())
             return fail ("No project is open: the user has to create one (New) or open one first.");
 
-        const auto graph = input.getProperty ("graph", {});
+        // (Sent as JSON text instead of an object, it's read the same.)
+        auto graph = input.getProperty ("graph", {});
+
+        if (graph.isString())
+            graph = juce::JSON::parse (graph.toString());
 
         if (! graph.isObject() || graph.getProperty ("modules", {}).getArray() == nullptr)
             return fail ("The graph needs a \"modules\" list (and usually \"wires\").");
@@ -1987,7 +2004,10 @@ void ProjectTools::run (const juce::String& name, const juce::var& input, Done d
         if (! project.isOpen())
             return fail ("No project is open: the user has to create one (New) or open one first.");
 
-        const auto json = input.getProperty ("layout", {});
+        auto json = input.getProperty ("layout", {});
+
+        if (json.isString())   // sent as JSON text: read the same
+            json = juce::JSON::parse (json.toString());
 
         if (! json.isObject() || json.getProperty ("widgets", {}).getArray() == nullptr)
             return fail ("The layout needs a \"widgets\" list (and usually width, height and background).");
@@ -2053,6 +2073,19 @@ void ProjectTools::run (const juce::String& name, const juce::var& input, Done d
                 else
                 {
                     problems.add ("element " + input.getProperty ("lookIndex", "?").toString() + " isn't a shape, so it can't take a material look");
+                }
+            }
+            else if (const auto role = input.getProperty ("lookRole", {}).toString().trim().toLowerCase(); role.isNotEmpty())
+            {
+                if (MaterialArchetypes::roles().contains (role))
+                {
+                    const auto panels = MaterialArchetypes::applyToRole (layout, look, role);
+                    lookDone = juce::String (panels) + " panels (" + MaterialArchetypes::roleWords (role) + ") took the look \"" + lookName
+                             + "\", with the text on them." + (panels == 0 ? " The window has no panel of that part: add one with that \"role\"." : "");
+                }
+                else
+                {
+                    problems.add ("\"lookRole\" is one of: " + MaterialArchetypes::roles().joinIntoString (", "));
                 }
             }
             else

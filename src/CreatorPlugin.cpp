@@ -540,7 +540,7 @@ namespace
 
 //==============================================================================
 /** The plugin's own window: its panel, as designed in Edit UI, playing (with the demo's bar
-    and Register under it while a protected plugin plays its demo; its registration badge opens
+    and Register under it while a protected plugin plays its demo; its Register button opens
     the Registration window too). Hides when closed, and goes with the plugin. */
 class CreatorPlugin::Screen final : public juce::DocumentWindow,
                                     private juce::Timer
@@ -628,7 +628,7 @@ public:
         canvas.setPresets (plugin.presets.getMenu());
 
         // A protected plugin, not registered here: the demo's bar, with Register (and its
-        // registration badge opens the Registration window too, until it's registered).
+        // Register button opens the Registration window too, until it's registered).
         demoBar.setDemo (plugin.soni.isValid() ? plugin.soni.playSeconds : stella::licence::playSeconds,
                          plugin.soni.isValid() ? plugin.soni.silentSeconds : stella::licence::silentSeconds);
         demoBar.registerButton.onClick = [this] { plugin.showRegistration(); };
@@ -716,8 +716,9 @@ private:
 
     void timerCallback() override
     {
-        // Automation, the Hub's controls and presets move its knobs too (and an undo, its preset).
-        if (isVisible())
+        // Automation, the Hub's controls and presets move its knobs too (and an undo, its preset);
+        // in the FX chain too (its panel lent there, the window hidden).
+        if (isVisible() || holder.isShowing())
         {
             pushParameters (false);
             canvas.setPresets (plugin.presets.getMenu());
@@ -1502,6 +1503,17 @@ bool CreatorPlugin::showNativeScreen (const juce::String& title)
 
     screen->show (title);
     return true;
+}
+
+juce::DocumentWindow* CreatorPlugin::getScreenWindow (const juce::String& title, bool& ownsContent, bool& fitsContent)
+{
+    if (screen == nullptr)
+        screen = std::make_unique<Screen> (*this);
+
+    screen->setName (title);
+    ownsContent = false;
+    fitsContent = true;
+    return screen.get();
 }
 
 void CreatorPlugin::hideNativeScreen()

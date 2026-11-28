@@ -2,7 +2,7 @@
 
 cmake_minimum_required(VERSION 3.22)
 
-project(FananWebHub VERSION 1.0.4 LANGUAGES C CXX)
+project(FananWebHub VERSION 1.0.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -353,6 +353,10 @@ target_sources(FananWebHub PRIVATE
     src/MainSampling.cpp
     src/MainBlobs.cpp
 
+    # The studio's FX chain panel: the selected channel's plugin screens in a row (hub-fxchain.js).
+    src/MainFxChain.cpp
+    src/FxChainCard.h
+
     # The Plugins Creator Studio: Stella AI Studio inside Sonify, see MainCreator.cpp; and the
     # plugins made there, on tracks: CreatorPlugin.cpp.
     src/MainCreator.cpp
@@ -546,6 +550,7 @@ juce_add_binary_data(FananWebHubWeb SOURCES
     src/hub-panelsize.js
     src/hub-miditools.js
     src/hub-console.js
+    src/hub-fxchain.js
     src/hub-update.js
     src/hub-editor.js
     src/hub-quantize.js
@@ -801,7 +806,7 @@ file(GLOB FANAN_PANEL_FONTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fonts
 set(FANAN_FONTS_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/fonts/fonts_license.txt")
 
 if(NOT FANAN_PANEL_FONTS OR NOT EXISTS "${FANAN_FONTS_LICENSE}")
-    message(FATAL_ERROR "The panel fonts are missing: put the fonts folder from the zip (30 .ttf files and "
+    message(FATAL_ERROR "The panel fonts are missing: put the fonts folder from the zip (its .ttf files and "
                         "fonts_license.txt) at ${CMAKE_CURRENT_SOURCE_DIR}/fonts")
 endif()
 

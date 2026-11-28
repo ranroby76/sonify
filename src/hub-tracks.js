@@ -134,11 +134,13 @@
         <button class="track-midi" type="button" aria-haspopup="true" aria-expanded="false"
           title="MIDI in: the MIDI devices and tracks this instrument hears"></button>
         <div class="track-input-row">
+          <span class="track-row-label" aria-hidden="true">source.</span>
+          <button class="track-source" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Source"></button>
           <button class="tbtn track-mode" type="button"></button>
           <button class="tbtn polarity" data-action="polarity" type="button" aria-pressed="false" title="Polarity: turn the sound upside down (\u00d8)" aria-label="Invert polarity">\u00d8</button>
-          <select class="track-input" data-control="input" aria-label="Input" title="The input this track hears and records"></select>
         </div>
         <div class="track-auto-row">
+          <span class="track-row-label" aria-hidden="true">automa.</span>
           <select class="track-auto" data-control="autoTarget" aria-label="Automation" title="What this track's envelope controls"></select>
           <button class="tbtn track-auto-mode" aria-pressed="true" title="Automation: Read. Click to choose Off, Read, Touch, Latch or Write.">R</button>
         </div>
@@ -200,17 +202,135 @@
     ["write", "Write", "W", "Every envelope is recorded from where the song plays (and any control you move); then it goes to Touch."]
   ];
 
-  /** An audio track's input choice: the song's inputs (Song Setup). */
-  function inputOptions(select, track) {
-    const inputs = Hub.state.inputs || [];
-    const signature = inputs.map((input) => input.name).join("|");
-    if (select.dataset.signature !== signature) {
-      select.textContent = "";
-      inputs.forEach((input, index) => select.add(new Option(input.name, String(index))));
-      select.dataset.signature = signature;
+  // ---------------------------------------------------------------- Source (audio tracks)
+  // An audio track's Source list: the song's inputs (Song Setup) and other tracks' sound (an
+  // instrument's, an audio track's: after its plugins, before its fader), several at once. The
+  // track hears them all added together: it monitors them (Monitor) and records them (armed).
+  // A track that hears this one already (itself, or through others) can't be chosen: the
+  // sound would go round. Each is "input:<index>" or "track:<id>", as the engine has them.
+  const trackSources = (track) => (Array.isArray(track.sources) ? track.sources
+                                   : track.input >= 0 ? [`input:${track.input}`] : []);
+
+  function sourceName(source) {
+    if (source.startsWith("input:")) {
+      const input = (Hub.state.inputs || [])[Number(source.slice(6))];
+      return input ? input.name : "A removed input";
     }
-    if (document.activeElement !== select) select.value = String(track.input || 0);
+    const from = Hub.trackById(Number(source.slice(6)));
+    return from ? `${from.name}${from.instrument ? " · " + from.instrument.name : ""}` : "A removed track";
   }
+
+  function showSourceSummary(button, track) {
+    const sources = trackSources(track);
+    button.textContent = !sources.length ? "None" : sources.length === 1 ? sourceName(sources[0]) : `${sources.length} sources`;
+    button.title = sources.length
+      ? `Source: ${sources.map(sourceName).join(" + ")}. Heard together: monitored (Monitor) and recorded (armed). Click to choose`
+      : "Source: none. Click to choose the inputs and tracks this track hears and records";
+  }
+
+  /** Whether track `from` hears track `id`: itself, or through the tracks it hears. */
+  function hearsTrack(from, id, seen = new Set()) {
+    if (from === id) return true;
+    if (seen.has(from)) return false;
+    seen.add(from);
+    const track = Hub.trackById(from);
+    return Boolean(track) && track.kind === "audio"
+      && trackSources(track).some((source) => source.startsWith("track:") && hearsTrack(Number(source.slice(6)), id, seen));
+  }
+
+  let refreshSourceMenu = null;        // the open list's render, so it follows the tracks
+  let closeSourceMenu = null;
+
+  /** The Source list: the song's inputs, then the other instrument and audio tracks; ticked ones
+      are marked x. It stays open for several. */
+  function openSourceMenu(button, trackId) {
+    if (closeSourceMenu) closeSourceMenu();
+    if (closeMidiMenu) closeMidiMenu();
+    document.querySelectorAll(".popup-menu").forEach((menu) => menu.remove());
+    const menu = element("div", "popup-menu midi-menu source-menu");
+    menu.setAttribute("role", "menu");
+    button.setAttribute("aria-expanded", "true");
+
+    const render = () => {
+      const track = Hub.trackById(trackId);
+      if (!track) return;
+      const chosen = new Set(trackSources(track));
+      menu.replaceChildren();
+
+      const add = (value, label, detail, blocked, tip) => {
+        const on = chosen.has(value);
+        const item = element("button", "midi-choice" + (blocked ? " missing" : ""));
+        item.type = "button";
+        item.setAttribute("role", "menuitemcheckbox");
+        item.setAttribute("aria-checked", String(on));
+        item.disabled = Boolean(blocked) && !on;
+        item.append(element("span", "midi-box", on ? "✕" : ""), element("span", "midi-label", label));
+        if (detail) item.appendChild(element("span", "midi-detail", detail));
+        if (tip) item.title = tip;
+        item.addEventListener("click", (event) => {
+          event.stopPropagation();
+          const list = trackSources(track).filter((source) => source !== value);
+          if (!on) list.push(value);
+          track.sources = list;   // shown at once; the engine confirms
+          track.input = list.some((source) => source.startsWith("input:")) ? Number(list.find((source) => source.startsWith("input:")).slice(6)) : -1;
+          showSourceSummary(button, track);
+          render();
+          Hub.send("trackSettings", { id: trackId, sources: list });
+        });
+        menu.appendChild(item);
+      };
+
+      menu.appendChild(element("div", "popup-group", "Inputs"));
+      const inputs = Hub.state.inputs || [];
+      if (!inputs.length) menu.appendChild(element("div", "midi-empty", "No inputs (Song → Song Setup)"));
+      inputs.forEach((input, index) => add(`input:${index}`, input.name, input.right >= 0 ? "stereo" : "mono"));
+
+      menu.appendChild(element("div", "popup-group", "Tracks"));
+      const others = Hub.state.tracks.filter((other) => other.id !== trackId && (other.kind === "instrument" || other.kind === "audio"));
+      if (!others.length) menu.appendChild(element("div", "midi-empty", "No other instrument or audio tracks yet"));
+      for (const other of others) {
+        const loops = hearsTrack(other.id, trackId);
+        add(`track:${other.id}`, `${other.number}. ${sourceName(`track:${other.id}`)}`, other.kind === "audio" ? "audio" : "instrument", loops,
+            loops ? "It hears this track already: taking its sound would feed it back round"
+                  : "Its sound after its plugins, before its fader (mute it to hear it through this track alone)");
+      }
+      // A chosen track that's gone (removed): there, to untick.
+      for (const source of chosen)
+        if (source.startsWith("track:") && !Hub.trackById(Number(source.slice(6)))) add(source, "A removed track", "", false);
+    };
+
+    const refresh = () => { if (menu.isConnected) render(); };
+    refreshSourceMenu = refresh;
+    render();
+    document.body.appendChild(menu);
+    const r = button.getBoundingClientRect();
+    const height = menu.offsetHeight || 0;
+    menu.style.left = Math.max(4, Math.min(window.innerWidth - (menu.offsetWidth || 230) - 4, r.left)) + "px";
+    menu.style.top = (r.bottom + height + 4 > window.innerHeight ? Math.max(4, r.top - height - 2) : r.bottom + 2) + "px";
+
+    const close = () => {
+      menu.remove();
+      button.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("keydown", escape, true);
+      if (refreshSourceMenu === refresh) refreshSourceMenu = null;
+      if (closeSourceMenu === close) closeSourceMenu = null;
+    };
+    closeSourceMenu = close;
+    const outside = (event) => { if (!menu.contains(event.target) && event.target !== button) close(); };
+    const escape = (event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } };
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("keydown", escape, true);
+    return menu;
+  }
+
+  /** The Source list from another button (the Inspector's): it closes as it opened. */
+  Hub.toggleSourceMenu = (button, trackId) => {
+    if (button.getAttribute("aria-expanded") === "true" && document.querySelector(".source-menu") && closeSourceMenu) closeSourceMenu();
+    else openSourceMenu(button, trackId);
+  };
+  Hub.trackSources = trackSources;
+  Hub.sourceSummary = showSourceSummary;
 
   /** An audio track's Mono/Stereo button: what its channel is now. */
   function showMode(button, track) {
@@ -267,13 +387,13 @@
       freeze.title = frozen ? "Frozen: its render plays in its place, and its plugins rest. Click to unfreeze it."
                             : "Freeze: render this track's sound and play that instead, to rest its plugins";
     freeze.setAttribute("aria-label", freeze.title);
-    for (const control of row.querySelectorAll('[data-action="recordArm"], [data-action="monitor"], .track-instrument, .track-midi, .track-input, .track-mode'))
+    for (const control of row.querySelectorAll('[data-action="recordArm"], [data-action="monitor"], .track-instrument, .track-midi, .track-source, .track-mode'))
       control.disabled = frozen;
 
     showFaders(row, track);
 
     if (track.kind === "audio") {
-      inputOptions(row.querySelector('[data-control="input"]'), track);
+      showSourceSummary(row.querySelector(".track-source"), track);
       showMode(row.querySelector(".track-mode"), track);
     } else {
       instrumentOptions(row.querySelector('[data-control="instrument"]'), track);
@@ -787,6 +907,14 @@
       else openMidiMenu(midi, trackIdFrom(midi));
     });
 
+    // An audio track's Source list, the same way.
+    list.addEventListener("click", (event) => {
+      const source = event.target.closest(".track-source");
+      if (!source) return;
+      event.stopPropagation();
+      Hub.toggleSourceMenu(source, trackIdFrom(source));
+    });
+
     list.addEventListener("click", (event) => {
       const id = trackIdFrom(event.target);
       if (!id) return;
@@ -931,12 +1059,6 @@
       if (event.target.dataset.control === "autoTarget") {
         const row = event.target.closest(".track");
         Hub.arrange.setAutoTarget(Number(row.dataset.id), event.target.value);
-        event.target.blur();
-        return;
-      }
-      if (event.target.dataset.control === "input") {
-        const row = event.target.closest(".track");
-        Hub.send("trackSettings", { id: Number(row.dataset.id), input: Number(event.target.value) });
         event.target.blur();
         return;
       }
@@ -1296,6 +1418,7 @@
   Hub.on("status", sendPreferredSource);
   Hub.on("settings", () => setTimeout(sendPreferredSource, 0));
   Hub.on("tracks", () => { if (filterMenuRender && closeFilterMenu) filterMenuRender(); });
+  Hub.on("tracks", () => { if (refreshSourceMenu) refreshSourceMenu(); });
   Hub.on("selection", () => { if (filterMenuRender && closeFilterMenu) filterMenuRender(); });
 
   Hub.on("ready", () => {

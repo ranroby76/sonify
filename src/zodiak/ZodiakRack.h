@@ -10,8 +10,9 @@
 
 //==============================================================================
 //  ZodiakRack.h  —  plugins loaded from file (Hosted), and the MASTER's VST FX
-//  (its rack: the built-in Wah and Phaser, and any VST loaded from file, in
-//  order).  A channel's plugins live in its graph (ZodiakGraph.h).
+//  (its rack: the built-in Wah, Phaser, Drive, Stereo Width and Limiter, and any
+//  VST loaded from file, in order).  A channel's plugins live in its graph
+//  (ZodiakGraph.h).
 //
 //  THREADS.  The message thread changes a rack under its lock, briefly; the
 //  audio thread holds the lock while it plays the rack for one block, and
@@ -57,7 +58,7 @@ namespace zodiak::rack
 
         Type  type = builtInType;
         std::atomic<bool> on { true };
-        std::unique_ptr<inserts::BuiltIn> builtIn;     // Wah or Phaser
+        std::unique_ptr<inserts::BuiltIn> builtIn;     // Wah, Phaser, Drive, Width, Limiter
         std::unique_ptr<Hosted>           plugin;
         int   uid = 0;                                 // the window's handle on it
 
@@ -163,11 +164,16 @@ namespace zodiak::rack
     /** Is this one of Sonify's own plugins (still in this Sonify)? */
     bool isSonifyPlugin (const juce::String& id);
 
-    /** Which plugin: a menu of Sonify's own of the kind (when there are any) with
+    /** Which plugin: a window of Sonify's own of the kind (when there are any) with
         "Load from file..." under them, or straight to the file chooser.  `picked` gets
         the choice (a file chosen also becomes the chooser's folder next time); nothing
         when the user cancels.  Message thread. */
     void pickSource (bool wantInstrument, juce::Component* near, std::function<void (const Source&)> picked);
+
+    /** The master's Add FX, in the same window: Zodiak's own effects (kind, name:
+        `builtIn` gets the kind), Sonify's own and a plugin from file (`picked`). */
+    void pickInsert (juce::Component* near, const std::vector<std::pair<int, juce::String>>& builtIns,
+                     std::function<void (int)> builtIn, std::function<void (const Source&)> picked);
 
     /** Makes the plugin from its source, prepared, and hands it over (nullptr and why
         when it can't). */

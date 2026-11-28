@@ -735,6 +735,31 @@ namespace
 
         trackFields->setProperty ("midiInputs", midiList);
 
+        // An audio track's Source list: song inputs by their index, other tracks by their place.
+        // ("input" above stays the first input, for a Sonify from before the list.)
+        if (track.kind == Track::Kind::audio)
+        {
+            juce::Array<juce::var> sourceList;
+
+            for (const auto& source : engine.getTrackSources (track.id))
+            {
+                if (source.startsWith ("track:"))
+                {
+                    const auto sourceId = source.substring (6).getIntValue();
+
+                    for (size_t i = 0; i < allTracks.size(); ++i)
+                        if (allTracks[i]->id == sourceId)
+                            sourceList.add ("track:" + juce::String (static_cast<int> (i)));
+                }
+                else
+                {
+                    sourceList.add (source);
+                }
+            }
+
+            trackFields->setProperty ("sources", sourceList);
+        }
+
         juce::Array<juce::var> clips;
 
         for (const auto& clip : track.clips)
@@ -986,6 +1011,31 @@ namespace
             }
 
             engine.setTrackMidiInputs (id, midiInputs);
+        }
+
+        // An audio track's Source list (a song from before it has its one input, set already).
+        if (const auto* sourceItems = songTrack.getProperty ("sources", {}).getArray())
+        {
+            juce::StringArray sources;
+
+            for (const auto& item : *sourceItems)
+            {
+                const auto text = item.toString();
+
+                if (text.startsWith ("track:"))
+                {
+                    const auto index = text.substring (6).getIntValue();
+
+                    if (index >= 0 && index < static_cast<int> (ids.size()))
+                        sources.add ("track:" + juce::String (ids[static_cast<size_t> (index)]));
+                }
+                else if (text.startsWith ("input:"))
+                {
+                    sources.add (text);
+                }
+            }
+
+            engine.setTrackSources (id, sources);
         }
 
         const auto* sendItems = songTrack.getProperty ("sends", {}).getArray();
@@ -1683,7 +1733,7 @@ juce::var Song::captureTrackPreset (AudioEngine& engine, const std::vector<int>&
         auto item = captureTrack (engine, *track, {});
         auto* fields = item.getDynamicObject();
 
-        for (const auto* key : { "clips", "automation", "autoMode", "sends", "bus", "boardKey", "output", "input", "height", "frozen", "frozenDry",
+        for (const auto* key : { "clips", "automation", "autoMode", "sends", "bus", "boardKey", "output", "input", "sources", "height", "frozen", "frozenDry",
                                  "mute", "solo", "monitor", "monitorDecided", "recordArm", "live", "kept" })
             fields->removeProperty (key);
 

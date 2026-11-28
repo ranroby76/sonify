@@ -209,26 +209,53 @@ ProtectionPage::Form::Form (ProtectionPage& owner)
     phpSave.onClick = [this] { page.saveCode (Code::php); };
     excelSave.onClick = [this] { page.saveCode (Code::excel); };
 
-    // Check a serial.
-    styleHeading (checkHeading, "Check a serial", 16.0f);
+    // Generate a serial.
+    styleHeading (generateHeading, "Generate a serial", 16.0f);
     styleNote (idLabel, "Computer ID");
     styleNote (serialLabel, "Serial");
     styleField (idEditor, sampleId);
     styleField (serialEditor, "00000-00000");
-    idEditor.onReturnKey = [this] { page.checkSerial(); };
-    serialEditor.onReturnKey = [this] { page.checkSerial(); };
-    idEditor.onTextChange = [this] { checkResult.setText ({}, juce::dontSendNotification); };
-    serialEditor.onTextChange = [this] { checkResult.setText ({}, juce::dontSendNotification); };
-    thisComputerButton.setTooltip ("Puts this computer's ID in, to try a serial for it");
+    serialEditor.setReadOnly (true);
+    serialEditor.setCaretVisible (false);
+    serialEditor.setColour (juce::TextEditor::backgroundColourId, Theme::inset);
+    idEditor.onReturnKey = [this] { page.generateSerial(); };
+    idEditor.onTextChange = [this]
+    {
+        // Another ID: the serial shown was another's.
+        serialEditor.clear();
+        copySerialButton.setEnabled (false);
+        generateResult.setText ({}, juce::dontSendNotification);
+    };
+    thisComputerButton.setTooltip ("Puts this computer's ID in, to make a serial that registers it here (to test the Register button)");
     thisComputerButton.onClick = [this]
     {
         idEditor.setText (Licences::computerId(), true);
-        serialEditor.grabKeyboardFocus();
+        page.generateSerial();
     };
-    checkButton.setColour (juce::TextButton::buttonColourId, Theme::accent);
-    checkButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
-    checkButton.onClick = [this] { page.checkSerial(); };
-    styleNote (checkResult);
+    generateButton.setTooltip ("Makes the serial for that computer ID with this product's formula: the serial your site gives for it");
+    generateButton.setColour (juce::TextButton::buttonColourId, Theme::accent);
+    generateButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+    generateButton.onClick = [this] { page.generateSerial(); };
+    copySerialButton.setTooltip ("Copies the serial, to send to the buyer or paste in the Registration window");
+    copySerialButton.setEnabled (false);
+    copySerialButton.onClick = [this]
+    {
+        if (serialEditor.isEmpty())
+            return;
+
+        juce::SystemClipboard::copyTextToClipboard (serialEditor.getText());
+        generateResult.setText ("The serial is copied.", juce::dontSendNotification);
+        generateResult.setColour (juce::Label::textColourId, goodColour);
+    };
+    styleNote (generateResult);
+
+    // Test it.
+    styleHeading (testHeading, "Test it", 14.5f);
+    testStatus.setFont (Theme::font (13.5f, true));
+    testStatus.setJustificationType (juce::Justification::centredLeft);
+    unregisterButton.setTooltip ("Takes this computer's registration away, so it plays its demo here again (in Sonify, and in every "
+                                 "exported copy on this computer): to test the Register button again");
+    unregisterButton.onClick = [this] { page.unregisterHere(); };
 
     // license.soni, and a new formula.
     styleHeading (soniHeading, "license.soni", 16.0f);
@@ -246,7 +273,8 @@ ProtectionPage::Form::Form (ProtectionPage& owner)
              &demoHeading, &playLabel, &playEditor, &playUnit, &silentLabel, &silentEditor, &silentUnit, &demoNote,
              &formulaHeading, &explanation, &jsHeading, &jsEditor, &jsCopy, &jsSave, &phpHeading, &phpEditor, &phpCopy, &phpSave,
              &excelHeading, &excelEditor, &excelCopy, &excelSave, &codeNote,
-             &checkHeading, &checkNote, &idLabel, &idEditor, &thisComputerButton, &serialLabel, &serialEditor, &checkButton, &checkResult,
+             &generateHeading, &generateNote, &idLabel, &idEditor, &thisComputerButton, &serialLabel, &serialEditor, &generateButton,
+             &copySerialButton, &generateResult, &testHeading, &testStatus, &testNote, &unregisterButton,
              &soniHeading, &soniNote, &saveSoniButton, &soniStatus, &newFormulaNote, &newFormulaButton })
         addAndMakeVisible (c);
 }
@@ -326,7 +354,8 @@ void ProtectionPage::Form::layOut (int width)
     for (auto* c : std::initializer_list<juce::Component*> {
              &formulaHeading, &explanation, &jsHeading, &jsEditor, &jsCopy, &jsSave, &phpHeading, &phpEditor, &phpCopy, &phpSave,
              &excelHeading, &excelEditor, &excelCopy, &excelSave, &codeNote,
-             &checkHeading, &checkNote, &idLabel, &idEditor, &thisComputerButton, &serialLabel, &serialEditor, &checkButton, &checkResult,
+             &generateHeading, &generateNote, &idLabel, &idEditor, &thisComputerButton, &serialLabel, &serialEditor, &generateButton,
+             &copySerialButton, &generateResult, &testHeading, &testStatus, &testNote, &unregisterButton,
              &soniHeading, &soniNote, &saveSoniButton, &soniStatus, &newFormulaNote, &newFormulaButton })
         c->setVisible (on);
 
@@ -360,16 +389,18 @@ void ProtectionPage::Form::layOut (int width)
             codeNote.setBounds (inner.removeFromTop (labelHeight + 2));
         });
 
-        // Check a serial.
+        // Generate a serial, and test it.
         card ([&] (juce::Rectangle<int>& inner)
         {
-            checkHeading.setBounds (inner.removeFromTop (labelHeight + 4));
+            generateHeading.setBounds (inner.removeFromTop (labelHeight + 4));
             inner.removeFromTop (6);
-            block (inner, checkNote);
+            block (inner, generateNote);
             inner.removeFromTop (10);
 
             auto row = inner.removeFromTop (rowHeight);
             idLabel.setBounds (row.removeFromLeft (100));
+            generateButton.setBounds (row.removeFromRight (120));
+            row.removeFromRight (8);
             thisComputerButton.setBounds (row.removeFromRight (170));
             row.removeFromRight (10);
             idEditor.setBounds (row.withWidth (juce::jmin (row.getWidth(), 300)));
@@ -377,11 +408,22 @@ void ProtectionPage::Form::layOut (int width)
 
             row = inner.removeFromTop (rowHeight);
             serialLabel.setBounds (row.removeFromLeft (100));
-            checkButton.setBounds (row.removeFromRight (170));
+            copySerialButton.setBounds (row.removeFromRight (120));
             row.removeFromRight (10);
-            serialEditor.setBounds (row.withWidth (juce::jmin (row.getWidth(), 360)));
+            serialEditor.setBounds (row.withWidth (juce::jmin (row.getWidth(), 300)));
             inner.removeFromTop (8);
-            checkResult.setBounds (inner.removeFromTop (checkResult.getText().isNotEmpty() ? 40 : 0));
+            generateResult.setBounds (inner.removeFromTop (generateResult.getText().isNotEmpty() ? 40 : 0));
+
+            inner.removeFromTop (14);
+            testHeading.setBounds (inner.removeFromTop (labelHeight + 2));
+            inner.removeFromTop (4);
+            block (inner, testNote);
+            inner.removeFromTop (8);
+
+            row = inner.removeFromTop (rowHeight);
+            unregisterButton.setBounds (row.removeFromRight (210));
+            row.removeFromRight (10);
+            testStatus.setBounds (row);
         });
 
         // license.soni, and a new formula.
@@ -459,11 +501,12 @@ void ProtectionPage::setSubject (const Subject& newSubject)
     }
 
     form.problemLabel.setText ({}, juce::dontSendNotification);
-    form.checkResult.setText ({}, juce::dontSendNotification);
+    form.generateResult.setText ({}, juce::dontSendNotification);
     form.soniStatus.setText ({}, juce::dontSendNotification);
     form.codeNote.setText ({}, juce::dontSendNotification);
     form.idEditor.clear();
     form.serialEditor.clear();
+    form.copySerialButton.setEnabled (false);
     showProtection();
     updateState();
 }
@@ -561,8 +604,14 @@ void ProtectionPage::setOn (bool on)
 
     protection.on = on;
 
-    if (keep() && onChanged != nullptr)
-        onChanged();
+    if (keep())
+    {
+        if (onChanged != nullptr)
+            onChanged();
+
+        if (onTurnedOnOrOff != nullptr)
+            onTurnedOnOrOff (on);
+    }
 
     showProtection();
     updateState();
@@ -771,28 +820,71 @@ void ProtectionPage::saveCode (Code kind)
                           });
 }
 
-void ProtectionPage::checkSerial()
+void ProtectionPage::generateSerial()
 {
     const auto id = stella::licence::clean (form.idEditor.getText().toRawUTF8());
-    const auto serial = stella::licence::clean (form.serialEditor.getText().toRawUTF8());
     juce::String text;
     bool good = false;
 
+    form.serialEditor.clear();
+    form.copySerialButton.setEnabled (false);
+
     if (id.size() != (size_t) stella::licence::idLength)
-        text = "A computer ID has 9 digits (dashes and spaces don't matter).";
-    else if (serial.size() != (size_t) stella::licence::serialLength)
-        text = "A serial has 10 digits (dashes and spaces don't matter).";
-    else if (protection.formula.fits (id.c_str(), serial.c_str()))
     {
-        text = juce::String::fromUTF8 ("\xe2\x9c\x93  It fits: this serial registers ") + shownName() + " on the computer with that ID.";
-        good = true;
+        text = "A computer ID has 9 digits (dashes and spaces don't matter).";
+    }
+    else if (const auto serial = protection.formula.serialFor (id.c_str()); serial.empty())
+    {
+        text = "This product has no formula yet: turn its protection on first.";
     }
     else
-        text = juce::String::fromUTF8 ("\xe2\x9c\x97  It doesn't fit that ID. Check your site uses this product's three numbers (A, B and M) "
-                                       "as they are above, and that the whole ID was copied.");
+    {
+        form.serialEditor.setText (fromStd (stella::licence::grouped (serial)), false);
+        const bool here = id == stella::licence::clean (Licences::computerId().toRawUTF8());
+        text = juce::String::fromUTF8 ("\xe2\x9c\x93  This serial registers ") + shownName()
+             + (here ? " on this computer: paste it in its Registration window to test it."
+                     : " on the computer with that ID. It's the serial your site gives for it.");
+        good = true;
+    }
 
-    form.checkResult.setText (text, juce::dontSendNotification);
-    form.checkResult.setColour (juce::Label::textColourId, good ? goodColour : problemColour);
+    form.copySerialButton.setEnabled (good);
+    form.generateResult.setText (text, juce::dontSendNotification);
+    form.generateResult.setColour (juce::Label::textColourId, good ? goodColour : problemColour);
+    resized();
+}
+
+stella::licence::Soni ProtectionPage::soniNow() const
+{
+    return Licences::soniFor (protection, shownName(), subject.vendor);
+}
+
+void ProtectionPage::unregisterHere()
+{
+    if (! protection.isValid())
+        return;
+
+    const bool done = Licences::unregister (soniNow());
+    form.generateResult.setText (done ? "This computer isn't registered for " + shownName() + " any more: it plays its demo here again."
+                                      : juce::String ("This computer's registration couldn't be taken away (its key file couldn't be deleted)."),
+                                 juce::dontSendNotification);
+    form.generateResult.setColour (juce::Label::textColourId, done ? goodColour : problemColour);
+    registrationChanged();
+
+    if (onChanged != nullptr)
+        onChanged();
+}
+
+void ProtectionPage::registrationChanged()
+{
+    if (! protection.isValid())
+        return;
+
+    const bool registered = Licences::isRegistered (soniNow());
+    form.testStatus.setText (registered ? juce::String::fromUTF8 ("\xe2\x9c\x93  This computer is registered: ") + shownName() + " plays fully here"
+                                        : "This computer isn't registered: " + shownName() + " plays its demo here",
+                             juce::dontSendNotification);
+    form.testStatus.setColour (juce::Label::textColourId, registered ? goodColour : juce::Colour (0xffffc940));
+    form.unregisterButton.setEnabled (registered);
     resized();
 }
 
@@ -861,7 +953,7 @@ void ProtectionPage::makeNewFormula()
                 if (page.keep() && page.onChanged != nullptr)
                     page.onChanged();
 
-                page.form.checkResult.setText ({}, juce::dontSendNotification);
+                page.form.generateResult.setText ({}, juce::dontSendNotification);
                 page.form.soniStatus.setText ("A new formula is made: update your site's code, and ship the new license.soni.",
                                               juce::dontSendNotification);
                 page.form.soniStatus.setColour (juce::Label::textColourId, Theme::muted);
@@ -913,8 +1005,18 @@ void ProtectionPage::updateState()
         form.jsEditor.setText (codeFor (Code::js, false), false);
         form.phpEditor.setText (codeFor (Code::php, false), false);
         form.excelEditor.setText (codeFor (Code::excel, false), false);
-        form.checkNote.setText ("Test your site: paste a computer ID and the serial your site made for it. (Sonify never makes serials: "
-                                "only your site does.)", 13.5f);
+        form.generateNote.setText ("The serial for any computer, from " + name + "'s own formula (the same serial your site's code "
+                                   "gives): paste a buyer's computer ID and press Generate, then Copy it for them. It also tests your "
+                                   "site: its serial for an ID must be this one.", 13.5f);
+        form.testNote.setText (midi ? "Try registering as a buyer would: press This computer's ID (it generates this computer's serial), "
+                                      "Copy, then put " + name + " on a track, press Register in its demo and paste it. Unregister "
+                                      "this computer puts it back in its demo here, to test again."
+                                    : "Try the Register button as a buyer would: press This computer's ID (it generates this computer's "
+                                      "serial) and Copy. In Edit UI, switch to Play, click Register on the panel and paste it: the "
+                                      "button goes once it's registered. Unregister this computer puts it back in its demo here (in "
+                                      "Sonify and in every exported copy on this computer), to test again.",
+                               13.5f);
+        registrationChanged();
         form.soniNote.setText ("The file with " + name + "'s formula (scrambled), as it ships with it. "
                                + juce::String (midi ? "Sonify puts it inside the MIDI FX's file for you."
                                                     : "Export Plugin and Add to Sonify put it in place for you; here's a copy for anywhere else.")

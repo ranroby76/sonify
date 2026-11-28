@@ -6685,6 +6685,129 @@ namespace MaterialArchetypes
         return panels;
     }
 
+    //==========================================================================
+    // A window's panels by the part they play, so a material goes on all of one part at once
+    // (both side panels, every niche): its main background, the side panels, the header, and
+    // the niches the controls sit in.
+
+    inline const juce::StringArray& roles()
+    {
+        static const juce::StringArray names { "background", "side", "header", "niche" };
+        return names;
+    }
+
+    /** A role in words: "the side panels". */
+    inline juce::String roleWords (const juce::String& role)
+    {
+        return role == "background" ? "the main background" : role == "side" ? "the side panels" : role == "header" ? "the header"
+             : role == "niche" ? "the control niches" : juce::String ("the panels");
+    }
+
+    /** A panel's role: the one it's given ("role": "background", "side", "header" or "niche"),
+        else by where it lies: covering the window, the background; tall and narrow at its left
+        or right edge, a side panel; wide and low at its top, the header; any other, a niche.
+        Empty: it isn't a panel. */
+    inline juce::String roleOf (const GuiLayout& layout, const GuiWidget& w)
+    {
+        if (! isPanel (w))
+            return {};
+
+        if (const auto found = w.settings.find ("role"); found != w.settings.end())
+        {
+            const auto said = found->second.toString().trim().toLowerCase();
+
+            for (const auto& role : roles())
+                if (said.startsWith (role))   // ("side panel", "niches")
+                    return role;
+        }
+
+        const float W = (float) juce::jmax (1, layout.width), H = (float) juce::jmax (1, layout.height);
+        const auto b = w.bounds.toFloat();
+
+        if (b.getWidth() * b.getHeight() >= W * H * 0.8f)
+            return "background";
+
+        if (b.getHeight() >= H * 0.6f && b.getWidth() <= W * 0.2f && (b.getX() <= W * 0.04f || b.getRight() >= W * 0.96f))
+            return "side";
+
+        if (b.getY() <= H * 0.06f && b.getWidth() >= W * 0.5f && b.getHeight() <= H * 0.3f)
+            return "header";
+
+        return "niche";
+    }
+
+    /** Puts a look on every panel of one role, and gives what lies on those panels (captions,
+        labels, frames) the look's text colour, so it stays readable on the new material. The
+        background's: the window's own background colours too. The window's light and its other
+        panels stay as they are. Returns how many panels took it. */
+    inline int applyToRole (GuiLayout& layout, const juce::var& look, const juce::String& role)
+    {
+        const auto text = colourOf (look.getProperty ("textColor", {}));
+        const auto accent = colourOf (look.getProperty ("accentColor", {}));
+        int panels = 0;
+
+        for (auto& w : layout.widgets)
+            if (roleOf (layout, w) == role)
+            {
+                applyToWidget (w, look);
+                w.settings.erase ("light");      // lit by the window's one light
+                w.settings.erase ("altitude");
+                ++panels;
+            }
+
+        if (role == "background")
+        {
+            const auto background = look.getProperty ("background", {});
+            layout.backgroundTop = colourOf (background.getProperty ("top", {}));
+            layout.backgroundBottom = colourOf (background.getProperty ("bottom", {}));
+        }
+
+        for (auto& w : layout.widgets)
+        {
+            using Type = GuiWidget::Type;
+
+            if (w.type == Type::shape)
+                continue;
+
+            // The panel it lies on: the topmost one under its middle.
+            const GuiWidget* under = nullptr;
+
+            for (const auto& p : layout.widgets)
+                if (isPanel (p) && p.bounds.contains (w.bounds.getCentre()) && (p.page.isEmpty() || w.page.isEmpty() || p.page == w.page))
+                    under = &p;
+
+            if (under == nullptr || roleOf (layout, *under) != role)
+                continue;
+
+            switch (w.type)
+            {
+                case Type::knob:   case Type::slider: case Type::toggle:   case Type::selector:
+                case Type::meter:  case Type::scope:  case Type::lamp:     case Type::envelope:
+                case Type::filter: case Type::xy:     case Type::keyboard:
+                    w.textColour = text;
+                    break;
+
+                case Type::label:
+                    if (PanelParts::labelDisplayOf (w) != "led")   // LED digits keep their own colour
+                        w.colour = text;
+                    break;
+
+                case Type::group:
+                    w.colour = text;
+                    break;
+
+                case Type::tabs:
+                    w.colour = accent;
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        return panels;
+    }
+
     /** Each look's displays and fonts (applyTheme). */
     struct Theme
     {

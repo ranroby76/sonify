@@ -490,6 +490,17 @@ juce::String Licences::registerSerial (const stella::licence::Soni& soni, const 
     return {};
 }
 
+bool Licences::unregister (const stella::licence::Soni& soni)
+{
+    if (soni.product.empty())
+        return false;
+
+    if (const auto path = stella::licence::native::keyFile (soni.product); ! path.empty())
+        juce::File (fromStd (path)).deleteFile();
+
+    return ! isRegistered (soni);   // (and the flag follows)
+}
+
 std::shared_ptr<std::atomic<bool>> Licences::flagFor (const juce::String& productId)
 {
     auto& s = state();

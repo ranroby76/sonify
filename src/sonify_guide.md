@@ -29,7 +29,7 @@ Fanan AI, the assistant, is a click away in every studio: the **AI Assistant** b
 
 ### Transport
 
-The transport sits at the bottom of every studio, so the song plays and records wherever you are. It holds the **MIDI** light (lit when a MIDI keyboard plays), the **Performance** meter, the audio device button (click it for **Audio Setup**), the time display (click it for bars or seconds), **Return to zero**, **Stop**, **Play**, **Record** and **Loop**, the **L** and **R** loop locators (click one to type a position, like 5.3), **Timing**, **Tempo** with **Tap**, the **Metronome** and its volume, the **Main** meter, the buttons for the **Editor**, **Audio Editor**, **Console** and **Browser**, and **AI Assistant** (in a narrow window, its sparkle alone).
+The transport sits at the bottom of every studio, so the song plays and records wherever you are. It holds the **MIDI** light (lit when a MIDI keyboard plays), the **Performance** meter, the audio device button (click it for **Audio Setup**), the time display (click it for bars or seconds), **Return to zero**, **Stop**, **Play**, **Record** and **Loop**, the **L** and **R** loop locators (click one to type a position, like 5.3), **Timing**, **Tempo** with **Tap**, the **Metronome** and its volume, the **Main** meter, the buttons for the **Editor**, **Audio Editor**, **Console**, **FX Chain** and **Browser**, and **AI Assistant** (in a narrow window, its sparkle alone).
 
 ### In the Studio
 
@@ -162,6 +162,22 @@ The account window shows your credits and **Buy credits**, which opens Fanan's c
 
 Signing in, buying credits, Fanan AI and the Web Browser need the internet, with the top bar's switch on **Internet on**; the first **Split into Stems** downloads what it needs, once. When there's no internet or Fanan's server doesn't answer, click **Try again** in the account window. Recording, editing and mixing work offline.
 
+## What's New
+
+### Features
+- **Bring a plugin's full code** (Plugins Creator Studio > Build with AI): drop the folder of a plugin made with Claude, ChatGPT or another AI, or taken from GitHub, on the new code niche, or click **Choose a code folder…**. Fanan AI rebuilds it in Sonify with its own sound and parameters, on a new panel you design in Edit UI. Its type and name are read from its own build files.
+- **The panel's parts** (Plugins Creator Studio > Edit UI > Material looks and the panel's parts): a window has a main background, side panels, a header and control niches. Drop a material look on one and every panel of that part takes it: both side panels, or all the niches. **Alt** changes that one panel alone. The ready-made layouts now come on plain black panels, ready for materials.
+- **68 fonts** for a plugin's words, from clean and condensed sans to technical, stencil, retro, vintage, script, heavy and rounded ones.
+- **New 3D knobs** (Plugins Creator Studio > 3D Studio): pointer, lobed and flat-sided forms, a bar across the top, glass, gel and frosted bodies with a lamp inside, and a lit pointer.
+- **Real lamps on 3D buttons**: an LED in its collar, a lit key, a faceted jewel lamp, a glow round them, and lamps that light while a bypass is off.
+- **A bigger 3D Gallery**: 58 knobs and 39 buttons and switches, among them push switches with red, green, amber or blue LEDs, a bypass switch, lit keys, jewel lamps and a footswitch.
+- **More variety from Fanan AI**: it makes every 3D knob its own for each plugin (form, proportions, grip, pointer and light) instead of using a gallery knob as it comes, and names each lamp and switch as the real part it is.
+
+### Fixes
+- A 3D control's glow falls on the panel as light does: brighter on its lit side, with no coloured pool under glass, and it no longer makes the control smaller.
+- Gel and glass knobs keep their colour instead of looking washed out.
+- Lit buttons and switches are built as real lamps instead of flat coloured dots.
+
 ## Getting Help
 
 The **Guide** studio (**Ctrl+9**) holds this guide: a tab for each part, from Getting Started to Settings and More, and a button for every chapter. **Search the guide**, at the top, finds the chapters that have the words you type; the chapter you read last opens again next time.
@@ -194,13 +210,13 @@ The Studio is Sonify's DAW, where you record, arrange, edit and mix a song. Open
 - Menu bar and toolbar (tools, **Automation View**, the **Quantize** panel button and grid, **Timebase**, **Snap**, **Autoscroll**, **MIDI Link**), in the middle of its line.
 - Track list (left) and arrangement (middle): a header and a lane for each track.
 - Browser (right): instruments, effects, files and MIDI tools.
-- Bottom panel: the Editor, the Audio Editor or the Console, sharing one space.
+- Bottom panel: the Editor, the Audio Editor, the Console or the FX Chain, sharing one space.
 - Transport bar (bottom): play, record, loop, tempo, metronome and the panel buttons.
 - Above the tracks, when shown: the Master Song Channel and the Video lane.
 
 ### Showing and hiding panels
 
-Use the buttons at the right of the transport bar, the **View** menu, or **F2** (Editor), **F3** (Console) and **F5** (Browser). The Audio Editor has a button next to the Editor's. The last button, **AI Assistant**, opens Fanan AI in a window over the studio (see the AI Assistant tab).
+Use the buttons at the right of the transport bar, the **View** menu, or **F2** (Editor), **F3** (Console) and **F5** (Browser). The Audio Editor has a button next to the Editor's, and the FX Chain one next to the Console's. The last button, **AI Assistant**, opens Fanan AI in a window over the studio (see the AI Assistant tab).
 
 ### Keyboard shortcuts
 
@@ -249,7 +265,10 @@ Click a header to select a track; **Ctrl**+click adds or removes one, **Shift**+
 - The keyboard icon opens the instrument's window.
 - Double-click **Vol** or **Pan** to reset it. Double-click its value (such as **-3.5 dB** or **25L**) to type one: volume in dB (-72 to +10), pan from -100 (left) to 100 (right), up to two decimals. **Enter** sets it, **Esc** keeps the old one.
 - Instrument tracks: the instrument selector, and the MIDI in button to tick the MIDI devices and tracks it hears. Its list shows keyboards first, then controllers, then virtual MIDI cables (such as loopMIDI). New tracks hear the default device (**File > Settings...**, tab **MIDI Setup**).
-- Audio tracks: the input selector, and the Mono/Stereo button (one circle or two). Mono records the input as one sound; Stereo puts each input channel on its own side.
+- Audio tracks have two lists, each labelled on its left:
+  - **source.**: what the track hears and records. Tick as many as you like: the song's inputs (**Song > Song Setup...**, tab **Audio I/O Setup**) and other tracks (an instrument track playing a VSTi, or another audio track). Everything ticked is added together. Turn **Monitor** on to hear it through the track. Arm the track to record it as one take, in time with the song, along with any MIDI the instrument tracks record. A track's sound comes after its plugins but before its fader, so muting or turning down that track doesn't change what's recorded. Mute it to hear it only through the audio track. A track that already hears this one, directly or through others, is greyed out, because the sound would feed back. FX channels and buses aren't in the list, and a mixdown or freeze doesn't hear the tracks in it, just as it doesn't hear inputs. The Inspector's **Source** button opens the same list. It's saved with the song.
+  - **automa.**: what the track's envelope controls (Volume, Pan or a plugin parameter), as in Automation View.
+- The Mono/Stereo button (one circle or two) sits beside the source list. Mono records everything as one sound (a track's two sides at half level each). Stereo puts each input channel on its own side, and a track's left and right on theirs.
 
 ### Right-click menu
 
@@ -419,7 +438,7 @@ A shape region is a repeating shape over a stretch of an envelope, kept so you c
 ### Getting ready
 
 - Instrument track: check its MIDI in button shows your keyboard.
-- Audio track: pick its input and Mono or Stereo. Inputs are set up in **Song > Song Setup...**, tab **Audio I/O Setup**; tab **General** has the **Record Format** (16 Bit, 24 Bit or 32 Bit Float).
+- Audio track: tick what it records in its **source.** list (inputs, or other tracks such as a VSTi's instrument track, to record its sound as audio) and pick Mono or Stereo. Inputs are set up in **Song > Song Setup...**, tab **Audio I/O Setup**; tab **General** has the **Record Format** (16 Bit, 24 Bit or 32 Bit Float).
 - An armed audio track that isn't monitoring shows its input on its meter, to set the level.
 
 ### Recording a take
@@ -656,7 +675,7 @@ The buttons down the Console's left side choose which strips show: **Instrument 
 - Double-click the name to rename. Drag a strip by its name to move it.
 - **Ø** beside the output menu inverts the channel's polarity (also on an audio track's header, and in the track's right-click menu as **Invert Polarity**).
 
-Right-click the Console where there's no strip for **Add Bus Channel** and **Add FX Channel**. Main's arrow shows its inserts beside it. Drag the top edge of the Console (or the Editor, or the Audio Editor) to make it taller, up to the toolbar; double-click the edge for its usual height.
+Right-click the Console where there's no strip for **Add Bus Channel** and **Add FX Channel**. Main's arrow shows its inserts beside it. Drag the top edge of the Console (or the Editor, the Audio Editor or the FX Chain) to make it taller, up to the toolbar; double-click the edge for its usual height.
 
 **Ctrl+click** and **Shift+click** select several strips; their buttons, faders and pans then move together, each fader and pan by as much as the one you move, from wherever it is (one at -4 dB moved to -1 takes another from -3 to 0). Their sends to the same FX channel move together the same way, and choosing an output on one sends them all there. Right-click a strip for the same menu as a track header (**Cut**, **Copy**, **Paste**, **Remove**, the duplicates, **Color...**, **Rename...**, **Add Bus for Selected Channels**).
 
@@ -666,6 +685,11 @@ Click the arrow at the bottom of a strip (**Show inserts and sends**) to open it
 Under **Sends**, + sends the channel, after its fader, to an FX channel, a **New FX Channel**, or a plugin's sidechain. Each send has a light, a level slider (double-click for 0 dB) and x.
 
 Some plugins hold the sound back a little to do their work (a look-ahead limiter, a linear-phase EQ). Sonify lines everything up for them by itself: every track, clip effect, FX channel and bus is held back as much as the slowest, so they all meet in time, and the metronome, recordings, mixdowns, stems and freezes stay in step with the song. Nothing to set. A bypassed insert holds nothing back. Up to about two thirds of a second at 48 kHz is lined up.
+
+### FX Chain
+The **FX Chain** button, beside the Console's at the right of the transport bar, opens the selected channel's whole chain at the bottom of the studio, in place of the Editor or the Console. Everything shows in a row in the order the sound goes through it: the track's MIDI FX first, then its effects. Each one is shown with its own controls: a MIDI FX's settings, and each plugin's own screen (as its window shows it), made smaller to fit the panel's height. When there are more than fit, scroll the row sideways (with the scrollbar, or the mouse wheel over the cards' titles). Drag the panel's top edge up for bigger screens.
+
+Each card's title has its on/off light, its name, and a window button that opens it in its own window. A plugin whose own window is open stays there: its card says so, and **Show it here** closes the window and brings its screen back onto the card. A few plugins can't show on a card (a WCLAP plugin's page, plugins without a screen of their own, native CLAP plugins): **Open** opens them in their window. Click Main in the Console to see Main's chain. A frozen track's plugins rest: unfreeze it first.
 
 ### FX channels and buses
 - An FX channel plays what tracks send to it, through its own inserts and fader. **Remove** in its panel deletes it.
@@ -737,7 +761,7 @@ Always in the **Effects** tab:
 - **Sonify Compressor**: threshold, ratio, attack, release, knee, makeup, mix, Peak or RMS detection, and a **Sidechain** switch.
 - **Sonify Limiter**: gain into a true-peak limiter.
 - **Sonify Mastering**: a whole mastering chain, set up by the Mastering Assistant.
-- From Grex: **Sonify Chorus** (a bucket-brigade chorus, voiced like a Juno), **Sonify Phaser**, **Sonify Auto-Wah** (a band-pass the playing and an LFO sweep), **Sonify Delay** (ping-pong, a note value in time with the song or free milliseconds), **Sonify Sweetener** (**Soften**, **Peak**, **Tame**, **Round**) and **Sonify Ducker** (two bands that dip where its sidechain plays: send a vocal to it to carve room in the guitars). And **Space Lifter 5**, the reverb (below).
+- From Grex: **Sonify Chorus** (a bucket-brigade chorus, voiced like a Juno), **Sonify Phaser**, **Sonify Auto-Wah** (a wah the playing rocks: each note opens a narrow, ringing band and it closes as the note fades, as a foot rocks a wah pedal; **Sensitivity** sets how quiet a note still opens it, **Frequency** where it closes to, **Resonance** how much it quacks, and the LFO can rock it too), **Sonify Delay** (ping-pong, a note value in time with the song or free milliseconds), **Sonify Sweetener** (**Soften**, **Peak**, **Tame**, **Round**) and **Sonify Ducker** (two bands that dip where its sidechain plays: send a vocal to it to carve room in the guitars). And **Space Lifter 5**, the reverb (below).
 
 ### Space Lifter 5 (reverb)
 A clean reverb made for long halls and spaces that sit well behind vocals and instruments: its tails stay smooth however long they ring, wide, with the lows ringing a little longer than the mids and the highs dying first, as real halls do. Space Lifter 4 (the reverb-echo) is gone: songs that used it, or the older Sonify Reverb, open with that reverb missing; put Space Lifter 5 in its place. Its window is the NebulaVerb plugin's dark rack faceplate itself (the same drawing code as the NebulaVerb VST3), under the header every plugin window has: **ON/OFF** and **PRESETS** (Save Preset... and Open Preset..., a .sonifypreset file). On the faceplate, **Bypass** (top right) fades the reverb out and leaves the dry sound; the Shimmer and Gate knobs dim while their switch is off. Knobs turn by dragging up and down (Ctrl for fine), and a double-click puts one back to its default. The amber window shows the reverb's shape from its settings (the type, decay, pre-delay, early reflections and gate), not the sound playing.
@@ -895,6 +919,8 @@ While the board mixes, each track's dry sound (before any insert) comes into its
 
 Each strip runs top to bottom like a desk channel, with the track's number and name on a strip of tape at the bottom. Hover over a knob to read its value.
 
+Each effect on a strip (**Preamp**, **Filter**, **EQ**, **Dynamics**, **Dyn EQ** and **Sends**) sits under a header bar with its name. Click a header to open that effect or fold it away again: it opens or closes on every strip at once, so the strips stay level. They start folded, and the board remembers which you left open. **Pan**, **Mute** and **Solo**, the fader and the tape always show.
+
 ### Preamp and Filter
 
 - **Trim** sets the level coming in. **Drive** adds soft, tube-like saturation to the loud parts.
@@ -995,7 +1021,7 @@ Fanan AI can mix the song on the board and master it, or master it alone, as a *
 ## Controls
 
 - Drag a knob or fader up or down; hold **Shift** for fine moves.
-- Or use the mouse wheel, or click and use the arrow keys (**Home** and **End** take a knob to its ends).
+- Or click and use the arrow keys (**Home** and **End** take a knob to its ends). The mouse wheel scrolls the board; it doesn't turn the board's knobs (it still moves a fader).
 - Double-click, or press **Delete**, to put a knob back where it starts and a fader back to 0 dB.
 - Buttons light when they're on.
 
@@ -1280,8 +1306,25 @@ Type your email in the **Account** box, click **Sign in** and finish in your bro
 3. Describe the plugin and press **Enter**, for example "a warm tape delay with wow and flutter".
 4. To add pictures, PDFs, text or your own code, click the paperclip (**Files** or **A folder of code**) or drop files on the panel. Pictures can be used on the panel, like a background or a logo.
 
+### Bringing a plugin's full code
+Already have a plugin's code, made with Claude, ChatGPT or another AI, or taken from GitHub? Bring it here: Fanan AI rebuilds it as a Sonify plugin, with its own sound and parameters, on a new panel you design yourself in Edit UI.
+1. Sign in. While the conversation is empty and no plugin is open, the **code niche** sits under **New plugin** and **Open**.
+2. Drop the plugin's folder (or a zip of it) on the niche, or click **Choose a code folder…**. While you drag, the niche lights up.
+3. Sonify attaches the code and reads the plugin's own build files (CMakeLists.txt, a .jucer, or iPlug2's config.h): it sets **Type** beside Send to what the plugin is (**Instrument**, **Effect** or **MIDI FX**) and writes the request to rebuild it in the request box. If its files don't say, the Type list opens for you to choose.
+4. Change the request if you like (say what should be different), then press **Enter**. Fanan AI reads the code and proposes its plan and price as always: nothing is built until you approve it.
+
+- Only the plugin's own code is kept. Build folders, version control, the JUCE framework and other libraries, pictures and compiled files are left out, so the whole folder is fine to bring (up to 600 files and 12 MB of code).
+- Before the plan, Fanan AI looks through the code and gets ready (for a new plugin it also writes its design brief). That has no price yet, so it's limited: reading your code stops after 12 reads or 40 credits, and getting ready altogether stops at 120 credits, saying what it used; it goes on only if you say so (60 credits more each time). It then shows the plan and its price, and reads and ports the rest only in the steps you start. A big plugin comes as phases, the first a playable core of its sound, each priced.
+- Porting your code uses the usual builder, not the costlier one that designs a brand-new plugin: your code is already the design.
+- No single step of Fanan AI's work can cost more than what's left of its limit: what's left of the 120 before a plan, or of a plan step's allowance (60 credits for anything else). A step that has run out of room isn't sent again past those limits either.
+- Its algorithm, constants and parameters (their names, ranges and defaults) are kept as written. What can't run in Sonify, like a reverb from a library, is rebuilt, and Fanan AI tells you which parts.
+- The panel is new, made in Sonify with a control for every parameter, grouped as the original groups them; reshape it in Edit UI. The plugin's own drawing code isn't copied.
+- The code stays in the project's reference folder, read only.
+- Code from GitHub keeps its licence: a plugin rebuilt from GPL code, for example, must stay GPL if you share or sell it.
+- A folder dropped anywhere else on the panel, or attached with the paperclip, is still just attached to your next request.
+
 ### The plan and its price
-Nothing changes without your approval. Fanan AI first proposes a plan with its steps and an estimated price in credits. As a rough idea of the scale: a typical subtractive synth — a few oscillators, a filter with its envelope, an amp envelope, an LFO and a dozen or so controls — is about 300 credits to build; a small effect is far less, a big plugin with a lot of fixing more. The bar above the request box offers **Start**, **Change** (type what should change for a new plan) and **Cancel**. The plan then ticks along with the credits each step used; a step that runs well over its estimate asks: **Go on** or **Pause**. While Fanan AI works, the send button becomes a stop button (it stops after the current step). A request that fails costs nothing.
+Nothing changes without your approval. Fanan AI first proposes a plan with its steps and an estimated price in credits. As a rough idea of the scale: a typical subtractive synth — a few oscillators, a filter with its envelope, an amp envelope, an LFO and a dozen or so controls — is about 300 credits to build; a small effect is far less, a big plugin with a lot of fixing more. Getting to the plan uses credits too (Fanan AI looks at the project and, for a new plugin, writes its design brief): the plan says how many under "Planning it used", and it never passes 120 without asking you. A request that ends without a plan says what it used. The bar above the request box offers **Start**, **Change** (type what should change for a new plan) and **Cancel**. The plan then ticks along with the credits each step used; a step that runs well over its estimate asks: **Go on** or **Pause**. While Fanan AI works, the send button becomes a stop button (it stops after the current step, which is already under way and still uses its credits). A request that fails costs nothing.
 
 The plugin plays as it's built: play it from your MIDI keyboard while the studio is in front. **MIDI In**, at the top right (beside the meter), picks what it hears: tick **All inputs** or just some; its light blinks as MIDI comes through. The plugin's own keyboards always play it. While a MIDI FX is open, your keyboard plays its track instead. To change anything, just ask in the same conversation.
 
@@ -1304,7 +1347,7 @@ In **Edit**, a searchable toolbox of parts runs down the left: Controls (knobs, 
 ### The right-click menu
 Right-click a part (or double-click a knob, slider or switch) for its menu: Copy, Paste, Duplicate and its layer; **Copy style** and **Paste style** (**Ctrl+Alt+C**, **Ctrl+Alt+V**: how one part looks onto another, or onto all those selected: colours, text style and font, opacity, and its kind's own, a knob's look onto a knob, a shape's material and layer style onto a shape; each keeps its place, size, words and what it works); its settings in tabs (Object, Control, Text, Look, Shape and so on) and **Delete**. Right-click empty space for the window's menu: size, colours, **Add a background picture**, **Paint a lit background**, **Global light** and pages.
 
-The **Text** tab holds a part's words: its caption or text, its font, **Bold**, **Italic** and **Underline**, its **Text size** (for a knob's, slider's, button's or display's caption too: as big as you set it, the control staying as it is, so a big caption reaches past it; enlarge the window if it's cut off), and for knobs, sliders, buttons and displays the caption's **Text colour** (see-through: the standard grey) and **Text shift**: **-** moves the caption up a pixel, **+** down (**Shift**+click: 5), or type the pixels (minus is up). When Fanan AI shifts a caption, the number shows there, and it says so in its answer. **Text effects (fx)…** opens Photoshop's Layer Style for its words (Bevel & Emboss, Stroke, Inner Shadow, Color Overlay, Drop Shadow): engraved, embossed, outlined or glowing lettering. The text style (bold, italic, underline, effects, font) reaches all the words a part shows: a label's, a title's, the page tabs', a caption, a selector's names, the preset manager's name, a readout.
+The **Text** tab holds a part's words: its caption or text, its font (68 of them: clean, condensed, technical, display, classic, retro, stencil, vintage, script, heavy and rounded), **Bold**, **Italic** and **Underline**, its **Text size** (for a knob's, slider's, button's or display's caption too: as big as you set it, the control staying as it is, so a big caption reaches past it; enlarge the window if it's cut off), and for knobs, sliders, buttons and displays the caption's **Text colour** (see-through: the standard grey) and **Text shift**: **-** moves the caption up a pixel, **+** down (**Shift**+click: 5), or type the pixels (minus is up). When Fanan AI shifts a caption, the number shows there, and it says so in its answer. **Text effects (fx)…** opens Photoshop's Layer Style for its words (Bevel & Emboss, Stroke, Inner Shadow, Color Overlay, Drop Shadow): engraved, embossed, outlined or glowing lettering. The text style (bold, italic, underline, effects, font) reaches all the words a part shows: a label's, a title's, the page tabs', a caption, a selector's names, the preset manager's name, a readout.
 
 At the foot of every menu, "Tell Fanan AI what to do with it": type something like "make it bigger and gold" and press **Enter**. A banner shows its answer; **Open chat** shows the conversation. This uses credits.
 
@@ -1331,6 +1374,16 @@ Click **+ Pages** above the window: the window becomes the "Main" page, a new pa
 
 ### Auto layout and Play
 **Auto layout**, in Edit's row, replaces the panel with a plain automatic one (it asks first). **Gallery…** beside it opens the Gallery's knobs, sliders and switches in a window of their own: drag one onto the panel to add it, or onto a knob, slider or switch to give it that look (it keeps its size, place, parameter and settings); double-click one to add it in the middle. A control's menu has **Replace this item with gallery item** under Copy, Paste and Duplicate, for the same thing from a list. Only the same kind replaces (a knob for a knob). An item marked **NC** has a licence that doesn't allow it in a plugin that's sold. The Gallery opens on **Sonify's gallery** (AppData\Fanan\Sonify\Knob Gallery on Windows, Library/Fanan/Sonify/Knob Gallery on a Mac): the knobs installed with Sonify, and any you add. Drop .knob or .fklayers files from your computer onto the Gallery to copy them into the folder it shows; **Choose Folder…** shows another folder of yours, and **Sonify Gallery** brings you back. In **Play** the panel is locked and works like the finished plugin: drag knobs (**Shift** for fine moves), double-click for the default, play its keyboard or your MIDI keyboard. Play's row is the preset manager.
+
+### Material looks and the panel's parts
+The Gallery's **Material looks** page holds panel materials (brushed aluminium, brass, walnut, tolex, black marble, glass and more); its **Layouts** page holds whole windows for kinds of plugins.
+- A window has four parts: the **main background**, the **side panels**, the **header** (where the name and presets sit) and the **control niches** (one behind each group of controls).
+- Drag a material look onto any of them: every panel of that part takes it, both side panels at once or all the niches at once, and the words on them take the material's readable text colour. While you drag, every panel that will change is outlined.
+- Hold **Alt** as you drop to change that one panel alone. Dropped where there's no panel, the look goes on the whole window.
+- Right-click a material look for **Put it on the selected panel**, **Put it on every panel like the selected one**, **Put it on every panel** (the window's background, light and text colours too), and the same with its 3D controls, its displays and fonts, or its whole theme.
+- The ready-made layouts come on plain black panels, ready for materials. Start from one (drag it onto the window, or **Start from this layout** in its menu), then give each part its material: walnut side panels, a brushed header and dark niches, say. Two or three materials look like real gear; four different ones rarely do.
+- Fanan AI keeps these panels when it lays out a window, and dresses them the same way when you ask ("walnut sides and a brushed aluminium header").
+- A panel whose part isn't set is read by where it lies: covering the window, the background; tall and narrow at an edge, a side panel; wide and low across the top, the header; anywhere else, a niche.
 
 ## Knob Studio
 
@@ -1362,9 +1415,14 @@ The 3D Studio designs 3D looks: knobs, buttons, toggle switches and sliders buil
 
 - The preview on the left turns through its frames (drag it, or the wheel, or **Play**); its size and frames are above it.
 - The settings on the right, in groups (Shape, Skirt, Grip, Top cap, Pointer, Body, Light ring, Movement, View...), change the preview at once. **Start from…** puts a ready-made one in its place. The pointer's **Y position** moves it nearer the rim or the centre; **Seen from** goes from 0 (straight above) to 60 degrees.
+- A knob's **Form** (Shape) is **Round**, **Pointer** (a beak reaching out over its skirt, with its length, width and drop), **Lobed** (3 to 8 lobes to grip) or **Flat sides** (3 to 12). **Bar across its top** adds a raised bar to turn it by, along its pointer.
+- Its **Material** and **Cap material** also offer **Glass**, **Gel** and **Frosted glass**. A clear body shows the metal **Hub inside**, and **Lamp inside** (Inner light) lights it from within, in its **Lamp colour** and **Brightness**, **Always** or **As it's turned up**, glowing on the panel round its foot (**Spill on the panel**). The pointer can be **Lit** too.
+- A button's light (the **Light** group) is a real part. **Lens** is **Flat** (printed on it), **Dome** (an LED standing in its collar, or the whole cap a lit lens) or **Jewel** (a faceted pilot lamp, as on a tube amp), with its **Dot size** and a **Glow round it**. **Lit while** **It's off** is for a bypass switch, whose lamp shows the effect is working.
+- **Start from…** has new ready-made ones: the knobs **Cream pointer**, **Black bar**, **Five lobes**, **Clear glass**, **Amber gel with a lamp** and **Lit pointer**, and the buttons **Push switch with an LED**, **Lit key** and **Jewel lamp**.
 - **+ New look** makes a new 3D look from a ready-made knob, button, toggle switch or slider, or **From the 3D Gallery…**.
 - **Save as 3D model…** saves it as a .fk3d file, to share (into the 3D Gallery at first); **Load 3D model…** opens one; **Export to PNG…** as in the Knob Studio.
-- **Select from 3D Gallery…** opens the 3D Gallery (AppData\Fanan\Sonify\Knob Gallery 3D: the 3D models installed with Sonify, and any you add): 3D models only, with **Export as PNG…** too.
+- **Select from 3D Gallery…** opens the 3D Gallery (AppData\Fanan\Sonify\Knob Gallery 3D: the 3D models installed with Sonify, and any you add): 3D models only, with **Export as PNG…** too. It has 58 knobs and 39 buttons and switches, among them pointer, lobed, bar and glass knobs, push switches with red, green, amber or blue LEDs, a bypass switch, lit keys, jewel lamps and a footswitch. New models that come with an update join your gallery; your own stay as they are.
+- Fanan AI uses the gallery as a starting point only: it changes every 3D knob it uses (its form, proportions, grip, pointer and light) to fit the plugin, so no two plugins wear the same knob, unless you ask for one by name.
 
 ## Presets
 
@@ -1426,13 +1484,20 @@ In **Protection**, turn on **Protect this plugin** (or MIDI FX). Sonify makes it
 - **Demo times**: how long it plays before each silence, and how long the silence lasts (a MIDI FX: how long notes pass, and how long they're held back).
 - **From your buyer's ID to their serial**: the steps, worked out with your own numbers. A buyer sends you their computer ID (9 digits, like 482-039-175); the serial is (ID × A + B), divided by M, keeping the remainder, written with 10 digits.
 - **JavaScript**, **PHP** and **Excel** do it for you: **Copy** or **Save** them for your site.
-- **Check a serial** tests an ID and a serial against your formula.
+- **Generate a serial**: paste a buyer's computer ID (or press **This computer's ID**) and press **Generate**: the serial your formula gives for it, with **Copy**. Use it to send a serial by hand, or to check your site gives the same one.
+- **Test it**: says whether this computer is registered. **Unregister this computer** puts it back in its demo here (in Sonify and in every exported copy on this computer), so you can test registering again.
 Each serial unlocks the plugin only on the one computer whose ID it was made from.
 
 What you sell (exported plugins, Sonify plugins, MIDI FX, protected blobs) carries a file called **license.soni** next to it. Exports put it there for you: always ship the plugin's whole folder.
 
+#### The Register button
+Turning protection on puts a **Register** button on the plugin's panel, top right (a MIDI FX has no panel: its Register is in its demo on the track). It's yours to style in **Edit UI**: move and resize it, change its words, font, text size and style, text effects, its outline colour, words colour, **Fill** and corners (**Rounding**). It's never turned or faded. Turning protection off takes it away, and a protected plugin always gets one back: if Fanan AI makes a new panel without it, Sonify puts it top right again.
+- In a buyer's hands (on a track, and in an exported plugin, where it opens over the panel), a click on it opens the Registration window; once the plugin is registered on that computer, the button goes.
+- While this computer isn't registered for it, the plugin plays its demo in the studio too, as a buyer hears it: its demo times of sound, then its silence, over and over. Registering here ends the silences at once, and **Unregister this computer** brings them back.
+- Test it yourself: in **Protection**, press **This computer's ID** (it generates your computer's serial) and **Copy**. In Edit UI, switch to **Play** and click **Register**: the real Registration window opens. Paste the serial and click **Register**: the button goes and the silences stop, as they will for a buyer. **Unregister this computer** (Protection > Test it) brings it back, to test again. In **Edit**, it always shows, so you can style it.
+
 ### Registering
-A protected plugin plays as a demo until it's registered. Click its registration badge (or **Register…**): copy **Your computer ID**, send it to the seller, then type or paste the serial they send back and click **Register**. It's kept on this computer, so it stays registered.
+A protected plugin plays as a demo until it's registered. Click its **Register** button (or **Register…** under its panel on a track): copy **Your computer ID**, send it to the seller, then type or paste the serial they send back and click **Register**. It's kept on this computer, so it stays registered.
 
 ### The Store
 The **Store** is Sonify's notice board: ads for plugins and MIDI FX users made, each with a link to its maker's site, where you buy it. Nothing is sold through Fanan.
@@ -1478,6 +1543,8 @@ In the middle of the tab line are the show's switches. **Mute mics** and **Mute 
 
 The show is saved with the song; stream settings and the Controller's setup stay on this computer.
 
+Drag the lines between the parts to resize them: the playlist's left edge, the line under the player and mixer, and the line between Live channels and the Library. The parts beside each line give way. Double-click a line to put its parts back. Sonify remembers the sizes.
+
 > Tip: Knobs and faders: drag (Shift for fine moves), use the wheel or the arrow keys; double-click puts one back where it starts. Hover a knob to read its value.
 
 ## Library
@@ -1490,10 +1557,14 @@ The Library panel lists the audio files in a folder. Click **Browse...** to choo
 
 Music plays from a playlist through one player, with the mixer on its left. Tracks never go straight into the player.
 
+The playlist runs down the right side of the studio. **List** and **Gallery** in its header choose how it looks:
+- **Gallery** (the first time): a slot for each track, three to a row, with its name, its round play button and an **e** button for its options. Scroll down for more rows.
+- **List**: a banner for each track that opens to show its options.
+
 ### Building the playlist
 - Double-click a track or video in the library, click its **+**, or drag it onto the playlist.
 - From a folder on your computer, drag files over the playlist and hold a moment before letting go.
-- Drag a track by its grip to move it; its **x** takes it off.
+- Drag a track (in the list, by its grip) to move it; its **x** takes it off.
 - **Save...** keeps the playlist in a file with every track's options, hot cues and loops. **Open...** opens one. **Clear...** empties the playlist and the player.
 
 ### Playing
@@ -1519,7 +1590,7 @@ The player shows its track's name, key, tempo and times, over a scrolling wavefo
 Hot cues, loops and typed tempos are remembered for each track.
 
 ### Track options
-Click a banner to select it; double-click it (or click its arrow) to open its options:
+Click a track to select it. To open its options, in the gallery click its **e** or double-click the slot (a window opens beside the playlist; Esc closes it); in the list double-click the banner or click its arrow:
 - **BPM**: its own tempo, heard or typed.
 - **Sync to player**: it plays at the song's tempo (the player's **SYNC** lights with it); off, as recorded.
 - **Key**: semitones up or down.
@@ -1529,7 +1600,7 @@ Click a banner to select it; double-click it (or click its arrow) to open its op
 ## Singers and Players
 
 Live channels put singers, players and voices on the show (Live & podcasts and Live streaming). Each channel is a Studio track heard through its own plugins: a singer's EQ or reverb goes on their track in the Studio.
-1. In the Studio, make an audio track for each mic and choose its input with the input selector on its track header, or an instrument track for a keyboard.
+1. In the Studio, make an audio track for each mic and tick its input in the **source.** list on its track header, or an instrument track for a keyboard.
 2. In the Live Show, click **+ Add channel** and pick the track.
 3. Turn off **Mute mics** when you're ready to be heard.
 
@@ -1548,7 +1619,7 @@ The **Master** strip has the master fader and meter, and a light lit while the l
 Pick where the headphones play in the list by the headphones icon: a Sub output set up in **Song > Song Setup** (**Audio I/O Setup**), such as an audio interface's outputs 3-4. The player's or a channel's headphones button sends it there before its fader. **Mix** sets the cue against the show, **Level** the volume, and **SPLIT** puts the cue left and the show right.
 
 ### The effects channel
-Click **FX** under the master to open the Effects window; drag it by its top bar. Its tabs follow the sound's order: **Dynamic EQ**, **Compressor**, **Drive**, **Stereo Width** and **Limiter**. The light on each tab (or the **On** switch inside) switches that effect; **Reset...** puts the shown effect's controls back where they start. Nothing delays the sound. The Dynamic EQ and Limiter start on.
+Each playlist track has its own **FX** button. It opens the Effects window for that track; drag the window by its top bar. Your changes become that track's FX, kept with the playlist and the song. There is one set of effects: when a track comes into the player it brings its FX along. When a track crossfades in, its FX take over at the moment the previous track ends. A track with no FX of its own leaves the effects as they are. You hear changes at once only for the track in the player (its FX button has a red dot); for other tracks they're saved for when the track plays. Its tabs follow the sound's order: **Dynamic EQ**, **Compressor**, **Drive**, **Stereo Width** and **Limiter**. The light on each tab (or the **On** switch inside) switches that effect; **Reset...** puts the shown effect's controls back where they start. Nothing delays the sound. The Dynamic EQ and Limiter start on.
 - **Dynamic EQ** works on the music only, making room for the voices. **Listens to** shows the live channels it hears; click one to turn it on or off. On its curve the dashed line is the music as it came and the green line the music as heard now. Each of four points has a ring (its Gain, up to +25 dB) and a triangle (its Duck: as low as the voices may take it): drag across for frequency, up or down for level, wheel for width; double-click the ring for 0 dB, the triangle for no ducking. Each point also has **Q**, **Thresh**, **Ratio**, **Attack** and **Release**. The **Level** point turns all the music down by up to its **Depth**, for talking over a bed.
 - **Compressor**: Threshold, Ratio, Attack, Release, Knee and Makeup, with its curve and Reduction meter.
 - **Drive**: soft saturation, with Drive, Tone (darker or brighter), Mix and Output.

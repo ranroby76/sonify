@@ -106,6 +106,11 @@ public:
     bool isRegistered() const noexcept                       { return registered.load(); }
     juce::String getComputerId() const;
     juce::String getRegistrationName() const;
+    juce::String getRegistrationVendor() const;
+
+    /** What its demo does, as people read it ("10 seconds of sound, then 2 seconds of silence"); empty
+        when its license.soni is missing. */
+    juce::String getDemoText() const;
 
     /** Registers this computer with a serial: "" when it's done, else why not. */
     juce::String registerSerial (const juce::String& serial);

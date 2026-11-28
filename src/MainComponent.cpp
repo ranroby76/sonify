@@ -716,6 +716,7 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    closeFxChain();                     // the plugins' screens lent to the FX chain back in their windows, while the plugins are here
     Containers::setHost (nullptr);      // containers going from here on ask nothing of this
     PluginHeader::removeSwitcher (pluginSwitcher);   // nor do plugin windows' headers
     aiMixCancelled->store (true);       // AI Mix's listening stops
@@ -1700,6 +1701,9 @@ juce::WebBrowserComponent::Options MainComponent::createWebOptions()
 
     // The Plugins Creator Studio: its events are in MainCreator.cpp.
     options = withCreatorEvents (std::move (options));
+
+    // The studio's FX chain panel: its events are in MainFxChain.cpp.
+    options = withFxChainEvents (std::move (options));
 
     // The Sampling Studio: its events are in MainSampling.cpp.
     options = withSamplingEvents (std::move (options));
@@ -3370,6 +3374,9 @@ void MainComponent::openPluginScreen (int channel, int slot)
 
     const auto title = channelName (channel) + " - " + plugin->getDescriptor().name;
 
+    // Its screen shown in the FX chain: back in its window first, which opens with it.
+    giveBackFxChainScreen (channel, slot);
+
     juce::DynamicObject::Ptr reply (new juce::DynamicObject());
     reply->setProperty ("channel", channel);
     reply->setProperty ("slot", slot);
@@ -3783,7 +3790,8 @@ void MainComponent::newSong (const juce::var& event)
     if (aiTools != nullptr)
         aiTools->forgetWhatItMade();
 
-    engine.addTrack();
+    // Its first track plays Cayman, monitored: the keyboard is heard on it straight away.
+    engine.setTrackMonitor (engine.addTrack(), true);
     forgetWhereItBegan();
     takeRunning = false;       // a take the old song was recording isn't this one's undo step
     takeBefore.clear();
@@ -5559,6 +5567,7 @@ void MainComponent::pushStatus()
     updateLiveOwnership();
     followSongTempo();
     updatePlaylist();
+    updateLiveFx();
 
     // The playlist's player: the deck it shows, videos being read out for the decks, the screen.
     updateLiveScreen();
@@ -6241,7 +6250,17 @@ void MainComponent::pushTracks (const juce::String& notice)
         item->setProperty ("output", track->output);
 
         if (track->kind == Track::Kind::audio)
+        {
             item->setProperty ("mono", track->monoMode.load());   // its channel: mono or stereo
+
+            // Its Source list: "input:<index>" and "track:<id>", all heard together.
+            juce::Array<juce::var> sources;
+
+            for (const auto& source : engine.getTrackSources (track->id))
+                sources.add (source);
+
+            item->setProperty ("sources", sources);
+        }
 
         if (track->choir != nullptr)
             item->setProperty ("choir", track->choir->getSettings().toVar());   // a choir track: its voices (Choir.h)
@@ -6647,6 +6666,18 @@ bool MainComponent::handleTrackSettings (const juce::var& event, bool push)
     if (event.hasProperty ("input"))
     {
         engine.setTrackInput (id, static_cast<int> (event.getProperty ("input", 0)));
+        changedShape = true;
+    }
+
+    // An audio track's Source list: the song inputs and tracks it hears and records, together.
+    if (const auto* sources = event.getProperty ("sources", {}).getArray())
+    {
+        juce::StringArray list;
+
+        for (const auto& source : *sources)
+            list.add (source.toString());
+
+        engine.setTrackSources (id, list);
         changedShape = true;
     }
 

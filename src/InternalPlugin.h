@@ -90,6 +90,7 @@ public:
     ScreenKind getScreenKind() const noexcept override;
     bool showNativeScreen (const juce::String& title) override;
     void hideNativeScreen() override;
+    juce::DocumentWindow* getScreenWindow (const juce::String& title, bool& ownsContent, bool& fitsContent) override;
 
 private:
    #if FANAN_PLUGIN_WINDOWS

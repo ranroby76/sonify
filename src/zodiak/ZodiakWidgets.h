@@ -140,6 +140,7 @@ namespace zodiak::ui
         int          steps = 0;
         float        nameHeight = 16.0f;
         float        nameFont   = 0.0f;     // its name's size (0: to fit nameHeight, at most 13)
+        bool         live = false;          // drawn as the Live Show studio's knobs are
 
         void refresh()
         {
@@ -150,6 +151,7 @@ namespace zodiak::ui
 
         void paint (juce::Graphics& g) override
         {
+            if (live)              { paintLive (g); return; }
             if (colours != nullptr) { paintChannel (g); return; }
 
             auto b = getLocalBounds().toFloat();
@@ -255,6 +257,63 @@ namespace zodiak::ui
         }
 
     private:
+        // The Live Show studio's knob: a thin dark arc with its value in colour,
+        // a flat dark cap, a white pointer; its name under it, its value there
+        // while it is touched (a centre mark on top when it goes both ways)
+        void paintLive (juce::Graphics& g)
+        {
+            auto b = getLocalBounds().toFloat();
+            auto nameArea = b.removeFromBottom (nameHeight);
+            const float s = std::min (b.getWidth(), b.getHeight()) / 40.0f;    // the studio's 40 x 40
+            const auto c = b.getCentre();
+            const float pi = juce::MathConstants<float>::pi;
+            const float a0 = -0.75f * pi, a1 = 0.75f * pi, av = a0 + (a1 - a0) * shown;
+            const juce::PathStrokeType stroke (3.0f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+
+            juce::Path arc;
+            arc.addCentredArc (c.x, c.y, 16.0f * s, 16.0f * s, 0.0f, a0, a1, true);
+            g.setColour (juce::Colour (0xFF33363C));
+            g.strokePath (arc, stroke);
+
+            const float from = bipolar ? 0.0f : a0;
+            if (std::abs (av - from) > 0.01f)
+            {
+                juce::Path fill;
+                fill.addCentredArc (c.x, c.y, 16.0f * s, 16.0f * s, 0.0f, std::min (from, av), std::max (from, av), true);
+                g.setColour (learning ? col::learn : arcColour);
+                g.strokePath (fill, stroke);
+            }
+            if (bipolar)
+            {
+                g.setColour (juce::Colour (0xFF6D7179));
+                g.fillEllipse (c.x - 1.3f * s, c.y - 18.3f * s, 2.6f * s, 2.6f * s);
+            }
+
+            const float cr = 11.5f * s;
+            g.setColour (juce::Colour (0xFF2B2D33));
+            g.fillEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f);
+            g.setColour (isMouseOverOrDragging() ? juce::Colour (0xFF6A6E77) : juce::Colour (0xFF4B4E56));
+            g.drawEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f, std::max (1.0f, s));
+
+            const juce::Point<float> p1 (c.x + std::sin (av) * 5.0f * s,  c.y - std::cos (av) * 5.0f * s);
+            const juce::Point<float> p2 (c.x + std::sin (av) * 10.5f * s, c.y - std::cos (av) * 10.5f * s);
+            g.setColour (juce::Colour (0xFFF0F0F0));
+            g.drawLine ({ p1, p2 }, 2.2f * s);
+
+            const bool reading = (isMouseOverOrDragging() || learning) && textFor != nullptr;
+            g.setColour (learning ? col::learn : reading ? juce::Colour (0xFFF2F3F5) : juce::Colour (0xFF9AA0A8));
+            g.setFont (font (nameFont > 0.0f ? nameFont : std::min (13.0f, nameHeight - 2.0f), false));
+            g.drawFittedText (learning ? juce::String ("LEARN") : reading ? textFor (shown) : name,
+                              nameArea.toNearestInt(), juce::Justification::centred, 1, 0.75f);
+
+            if (badge.isNotEmpty())
+            {
+                g.setFont (font (9.0f, true));
+                g.setColour (col::learn.withAlpha (0.9f));
+                g.drawText (badge, getLocalBounds().removeFromTop (11).toFloat(), juce::Justification::centredRight, false);
+            }
+        }
+
         // The banner's knob: light body, coloured edge, dark pointer, its name under it
         void paintChannel (juce::Graphics& g)
         {

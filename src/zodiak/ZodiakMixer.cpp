@@ -984,24 +984,30 @@ namespace zodiak::ui
         }
 
         //======================================================================
+        // Add FX: the big window, Zodiak's own effects first
         void fxMenu()
         {
-            juce::PopupMenu m;
-            const bool full = rackOf().numInserts() >= rack::Rack::kMaxInserts;
-            m.addItem (1, "Wah", ! full);
-            m.addItem (2, "Phaser", ! full);
-            m.addSeparator();
-            m.addItem (3, "Load VST from file...", ! full);
-            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (fxDep.get()),
-                [safe = juce::Component::SafePointer<Strip> (this)] (int res)
+            if (rackOf().numInserts() >= rack::Rack::kMaxInserts)
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "VST FX full",
+                                                        "The master takes 8 effects.", "OK");
+                return;
+            }
+            std::vector<std::pair<int, juce::String>> own;
+            for (int k = 0; k < inserts::kNumBuiltIns; ++k) own.emplace_back (k, inserts::kindName (k));
+
+            auto safe = juce::Component::SafePointer<Strip> (this);
+            rack::pickInsert (this, own,
+                [safe] (int kind)
                 {
-                    if (safe == nullptr || res == 0) return;
-                    if (res == 1 || res == 2)
-                    {
-                        safe->rackOf().addBuiltIn (res == 1 ? inserts::kWah : inserts::kPhaser);
-                        safe->proc.rackChanged();
-                    }
-                    if (res == 3) safe->chooseAndLoad (0);
+                    if (safe == nullptr) return;
+                    const int uid = safe->rackOf().addBuiltIn (kind);
+                    safe->proc.rackChanged();
+                    if (uid != 0) safe->editInsert (uid, safe.getComponent());
+                },
+                [safe] (const rack::Source& source)
+                {
+                    if (safe != nullptr) safe->loadSource (source, 0);
                 });
         }
 
@@ -1029,7 +1035,7 @@ namespace zodiak::ui
             if (ins == nullptr) return;
             if (ins->builtIn != nullptr)
                 mixer.hub.showPanel (insertKey (uid), "Master  -  " + ins->name(),
-                                     std::make_unique<InsertPanel> (*ins->builtIn, *colours), near);
+                                     std::make_unique<InsertPanel> (*ins->builtIn, ins->on), near);
             else if (ins->plugin != nullptr)
                 mixer.hub.showPluginEditor (insertKey (uid), ins->plugin->instance.get(), "Master  -  " + ins->name(), near,
                                             proc, link::kMasterRack);
@@ -1042,31 +1048,35 @@ namespace zodiak::ui
             rack::pickSource (false, this,
                 [safe = juce::Component::SafePointer<Strip> (this), replaceUid] (const rack::Source& source)
                 {
+                    if (safe != nullptr) safe->loadSource (source, replaceUid);
+                });
+        }
+
+        void loadSource (const rack::Source& source, int replaceUid)
+        {
+            auto& eng = proc.engine();
+            rack::loadPlugin (source, eng.sampleRate(), eng.maxBlock(), false,
+                [safe = juce::Component::SafePointer<Strip> (this), replaceUid] (std::unique_ptr<rack::Hosted> h, const juce::String& error)
+                {
                     if (safe == nullptr) return;
-                    auto& eng = safe->proc.engine();
-                    rack::loadPlugin (source, eng.sampleRate(), eng.maxBlock(), false,
-                        [safe, replaceUid] (std::unique_ptr<rack::Hosted> h, const juce::String& error)
-                        {
-                            if (safe == nullptr) return;
-                            if (h == nullptr)
-                            {
-                                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Not loaded", error, "OK");
-                                return;
-                            }
-                            auto& e = safe->proc.engine();
-                            if (replaceUid != 0)
-                            {
-                                safe->mixer.hub.close (safe->insertKey (replaceUid));
-                                if (e.replaceMasterPlugin (replaceUid, std::move (h)))
-                                    safe->editInsert (replaceUid, safe.getComponent());
-                            }
-                            else if (const int uid = e.addMasterPlugin (std::move (h)); uid == 0)
-                                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "VST FX full",
-                                                                        "The master takes 8 effects.", "OK");
-                            else
-                                safe->editInsert (uid, safe.getComponent());
-                            safe->proc.rackChanged();
-                        });
+                    if (h == nullptr)
+                    {
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Not loaded", error, "OK");
+                        return;
+                    }
+                    auto& e = safe->proc.engine();
+                    if (replaceUid != 0)
+                    {
+                        safe->mixer.hub.close (safe->insertKey (replaceUid));
+                        if (e.replaceMasterPlugin (replaceUid, std::move (h)))
+                            safe->editInsert (replaceUid, safe.getComponent());
+                    }
+                    else if (const int uid = e.addMasterPlugin (std::move (h)); uid == 0)
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "VST FX full",
+                                                                "The master takes 8 effects.", "OK");
+                    else
+                        safe->editInsert (uid, safe.getComponent());
+                    safe->proc.rackChanged();
                 });
         }
 

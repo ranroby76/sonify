@@ -31,7 +31,8 @@
   const ICON_MONITOR = '<svg viewBox="0 0 16 16"><path d="M2 6h3l4-3v10L5 10H2z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
   const ICON_RECORD = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5"/></svg>';
   const ICON_POWER = '<svg viewBox="0 0 16 16"><path d="M7.25 1.5h1.5v6h-1.5z"/><path d="M4.2 3.6l1.06 1.06A4.25 4.25 0 1 0 10.74 4.66L11.8 3.6A5.75 5.75 0 1 1 4.2 3.6z"/></svg>';
-  const ICON_EXPAND = '<svg viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+  // Three arrows (>>>): the strip opens sideways (flipped while it's open).
+  const ICON_EXPAND = '<svg viewBox="0 0 24 16"><path d="M3 4l4 4-4 4M10 4l4 4-4 4M17 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const ICON_SCREEN = '<svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2 5.8h12" stroke="currentColor" stroke-width="1.3"/></svg>';
   const ICON_MASTER = '<svg viewBox="0 0 16 16"><path d="M8 1.8l1.7 3.9 4.2.4-3.2 2.8.9 4.1L8 10.9 4.4 13l.9-4.1L2.1 6.1l4.2-.4z" fill="currentColor"/></svg>';
   const ICON_REMOVE = '<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.6"/></svg>';

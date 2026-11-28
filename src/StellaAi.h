@@ -102,7 +102,37 @@ public:
     std::function<void (const juce::String& request)> onTurnStarted, onTurnFinished;
 
     static constexpr int maxRounds = 40;      // steps for one request
+
+    // Getting ready before a plan shows (looking, reading skills, the design brief) has no price
+    // the user approved, so it has limits, counted from one plan to the next (over "continue"
+    // too) until a plan shows:
+    // - Reading the user's own code (reference/): after maxSizingReads reads, or once
+    //   readSizingCredits are spent getting ready, more reading is refused and Sonify AI must
+    //   propose the plan (reading the rest is the plan's own priced work).
+    // - Everything: at maxSizingCredits the request stops and says what it used. Going on is the
+    //   user's word, and allows moreSizingCredits more each time.
+    static constexpr int maxSizingReads = 12;
+    static constexpr int readSizingCredits = 40;
+    static constexpr int maxSizingCredits = 120;
+    static constexpr int moreSizingCredits = 60;
+
+    // Every round tells the server the most it may cost (max_credits): what's left of the step's
+    // allowance under a plan, or of what's allowed before a plan; roundCredits otherwise. Never
+    // less than minRoundCredits, so a round can still be sent. The server makes the answer's room
+    // fit, and charges no more.
+    static constexpr int roundCredits = 60;
+    static constexpr int minRoundCredits = 20;
+
+    // The user's code that was read stays whole in what Sonify AI is sent while it's being used:
+    // for the next readWindowChars to twice that much of reading (cut a block at a time, so what
+    // came before is sent as it was, at the cached price). Any other long result is cut after a step.
+    static constexpr int readWindowChars = 40000;
+
+    /** The calls (their ids) among a request's messages, from index from on, that read the
+        user's own code and whose results are still sent whole (see readWindowChars). */
+    static juce::StringArray wholeReads (const juce::Array<juce::var>& list, int from, int windowChars);
     static constexpr int maxPlanSteps = 12;   // steps in one plan: a bigger request goes in phases
+    static constexpr int maxSummaryChars = 400;   // a plan's summary, as it shows
     static constexpr int maxLaterPhases = 8;
     static constexpr int maxHistory = 80;     // messages kept in the conversation
     static constexpr int maxCutRetries = 2;   // answers in a row that may run out of room before it stops
@@ -135,9 +165,11 @@ private:
 
     bool canReachServer();   // false, with a note saying why, when nothing can be sent
     void beginTurn (const juce::var& message, const juce::String& shown, const juce::String& startMode);
-    void sendRound();
+    void sendRound (bool again = false);   // again: the same round sent once more (it keeps its request id)
     void onAnswer (const juce::Result& result, const juce::var& answer);
     bool usesFoundation() const;   // this round goes to the foundation builder
+    int roundLimit() const;        // the most this round may cost (see roundCredits)
+    bool stopIfOverBudget (bool note);   // over what's allowed before a plan, or a step over its allowance: stopped (finish)
     static bool foundationFailed (const juce::Result& result, const juce::var& answer);   // ...and it failed or declined
     static bool worthRetrying (const juce::var& answer);   // the server failed the round for a reason of its own
     void runNextTool();
@@ -184,6 +216,14 @@ private:
     bool foundationOff = false;          // it failed this request: the usual builder carries on
     int retriesInARow = 0;               // rounds tried again after the server failed them
     int roundsLeft = 0, turnStart = 0;
+    int sizingReads = 0;           // reads of the user's code since the last plan showed
+    int sizingSpent = 0;           // credits used getting ready since then
+    int sizingAllowance = maxSizingCredits;   // ...and how many the user allows before a plan
+    bool sizingStopped = false;    // this request stopped at it
+    void resetSizing() noexcept    { sizingReads = 0; sizingSpent = 0; sizingAllowance = maxSizingCredits; }
+    juce::String sizingContext() const;
+    juce::String roundId;          // the request id of the round being answered
+    bool sizing() const noexcept   { return ! proposalPending && ! (planApproved && ! planDone); }
     bool busy = false, stopRequested = false;
     bool layoutChangedThisStep = false;   // set_layout or edit_layout ran among this answer's calls
     juce::String lastStop;                // how the last answer ended: "tools", "done", "cut"...

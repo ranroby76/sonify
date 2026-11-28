@@ -541,6 +541,26 @@ juce::String SonifyPluginProcessor::getRegistrationName() const
     return soniFound && ! soni.name.empty() ? juce::String::fromUTF8 (soni.name.c_str()) : juce::String::fromUTF8 (PluginInfo::name);
 }
 
+juce::String SonifyPluginProcessor::getRegistrationVendor() const
+{
+    return (soniFound && ! soni.vendor.empty() ? juce::String::fromUTF8 (soni.vendor.c_str()) : juce::String::fromUTF8 (PluginInfo::vendor)).trim();
+}
+
+juce::String SonifyPluginProcessor::getDemoText() const
+{
+    if (! soniFound)
+        return {};
+
+    // "10", "2.5": seconds as people read them.
+    const auto seconds = [] (double value)
+    {
+        const auto tenths = juce::roundToInt (value * 10.0);
+        return tenths % 10 == 0 ? juce::String (tenths / 10) : juce::String (tenths / 10.0, 1);
+    };
+
+    return seconds (soni.playSeconds) + " seconds of sound, then " + seconds (soni.silentSeconds) + " seconds of silence";
+}
+
 juce::String SonifyPluginProcessor::registerSerial (const juce::String& serial)
 {
     std::string why;

@@ -111,6 +111,10 @@
   const markersLocked = [false, false, false, false];
   const opened = new Set();                      // the playlist's items shown open
   let selectedItem = 0;                          // the playlist's item picked for editing (lit): a click on its banner
+  const VIEW_KEY = "sonify.live.playlistView";
+  let playlistView = "gallery";                  // the playlist shown as a list of banners, or a gallery of slots
+  try { if (localStorage.getItem(VIEW_KEY) === "list") playlistView = "list"; } catch (error) { /* no storage here */ }
+  let editingItem = 0;                           // the gallery's item whose options window is open (0: none)
   let markerDrag = null;                         // { d, kind: "cue" | "loopStart" | "loopEnd" | "loopMove", index }
   const WAVE_SECONDS = 8;                        // what a deck's waveform shows across
   let padsPlaying = [];
@@ -240,9 +244,24 @@
   };
 
   // ---------------------------------------------------------------- settings
+  /** The effects window's settings: the playlist's tabs, a track's FX (its own, or the effects as
+      they are until it has some); DJ show, the master's. */
+  const FX = "fx";
+  let fxEditing = 0;                             // the playlist's item whose FX the window shows (0: the master's)
+  const fxTrack = () => (fxEditing ? (live.playlist || []).find((item) => item.id === fxEditing) || null : null);
+  /** The effects channel's settings, by id (from its switch on: those a track's FX keeps). */
+  function effectIds() {
+    const list = live.specs.master || [];
+    const first = list.findIndex((s) => s.id === "duck");
+    return first < 0 ? [] : list.slice(first).map((s) => s.id);
+  }
   /** Where a setting lives: "master", a deck's place, or a channel's track. */
   function valuesOf(target, index) {
     if (target === "master") return live.master;
+    if (target === FX) {
+      const item = fxTrack();
+      return item && item.fx ? item.fx : live.master;
+    }
     if (target === "deck") return (live.decks[index] || {}).values || null;
     const channel = live.channels.find((c) => c.id === index);
     return channel ? channel.values : null;
@@ -256,15 +275,22 @@
 
   /** Sets a value here at once, and in Sonify at the next frame (a drag sends each frame's last). */
   function setValue(target, index, spec, value) {
+    // A track's first FX: the effects as they are, then this one changed (Sonify does the same).
+    const track = target === FX ? fxTrack() : null;
+    if (track && !track.fx) {
+      track.fx = {};
+      for (const id of effectIds()) if (live.master[id] !== undefined) track.fx[id] = live.master[id];
+    }
     const values = valuesOf(target, index);
     if (values) values[spec.id] = value;
-    pending.set(`${target}|${index}|${spec.id}`, { target, index, id: spec.id, value });
+    pending.set(`${target}|${track ? track.id : index}|${spec.id}`, { target, index, id: spec.id, value, item: track ? track.id : 0 });
     if (flushing) return;
     flushing = true;
     requestAnimationFrame(() => {
       flushing = false;
       for (const change of pending.values()) {
-        const message = { action: "set", target: change.target, id: change.id, value: change.value };
+        const message = { action: "set", target: change.target === FX ? "master" : change.target, id: change.id, value: change.value };
+        if (change.item) message.item = change.item;
         if (change.target === "deck") message.deck = change.index;
         if (change.target === "channel") message.track = change.index;
         Hub.send("live", message);
@@ -1331,11 +1357,11 @@
     // FX, under the faders, across: the effects channel's window (dark red; lit red while it's open).
     const fxRow = element("div", "lm-fx-row");
     const fx = smallButton("lm-fx", "FX", "The effects channel: the dynamic EQ, the compressor, the drive, the stereo width and the limiter. Click: its window (lit while it's open)",
-      () => openEffects(!effectsOpen));
+      () => openEffects(!effectsOpen || fxEditing !== 0));
     fx.id = "live-effects-button";
     fx.setAttribute("aria-haspopup", "dialog");
     fx.setAttribute("aria-expanded", String(effectsOpen));
-    fxRow.appendChild(fx);
+    if (!one) fxRow.appendChild(fx);
 
     // DJ show: the crossfader, under it all, and its curve. (The playlist's one player has none.)
     const cross = element("div", "lm-cross");
@@ -1507,7 +1533,7 @@
       const tab = element("div", "lfx-tab");
       tab.style.setProperty("--effect", effect.colour);
       tab.classList.toggle("shown", effect.id === effectsTab);
-      const light = toggle("master", 0, effect.on, "", "lfx-led", refreshEffects);
+      const light = toggle(FX, 0, effect.on, "", "lfx-led", refreshEffects);
       light.dataset.keepTitle = "1";
       light.title = `${effect.name}: on or off`;
       light.setAttribute("aria-label", `${effect.name} on`);
@@ -1539,12 +1565,23 @@
     duckerView = null;
     effectsView = { meters: {}, driveCurve: null, compressorCurve: null, history: null, goniometer: null };
 
+    const track = fxTrack();
+    const title = $("live-effects-window").querySelector(".live-effects-title");
+    const about = $("live-effects-window").querySelector(".live-effects-head > .muted");
+    title.textContent = track ? `FX \u00b7 ${track.title}` : "Effects";
+    about.textContent = !track ? "The music's dynamic EQ, then the master's compressor, drive and limiter: nothing is delayed"
+      : live.fxItem === track.id ? "Heard now: it's in the player"
+      : track.fx ? "Kept for this track: taken as it comes into the player (crossfading in: where the one before ends)"
+      : "None of its own yet: a change makes them its own (from the effects as they are)";
+    $("live-effects-window").classList.toggle("for-track", Boolean(track));
+    $("live-effects-window").classList.toggle("heard", Boolean(track) && live.fxItem === track.id);
+
     const effect = EFFECTS.find((e) => e.id === effectsTab) || EFFECTS[0];
     watchWidth(effect.id === "width");
     body.style.setProperty("--effect", effect.colour);
     body.dataset.effect = effect.id;
     const top = element("div", "lfx-top");
-    const on = toggle("master", 0, effect.on, "On", "lfx-on", refreshEffects);
+    const on = toggle(FX, 0, effect.on, "On", "lfx-on", refreshEffects);
     on.dataset.keepTitle = "1";
     on.title = `${effect.name} on or off`;
     top.append(on, element("span", "lfx-about", effect.about));
@@ -1562,7 +1599,7 @@
   /** A dynamic EQ point switched on (its own light; one missing from the settings: on). */
   function duckPointOn(index) {
     const s = spec("master", `${DUCK_POINTS[index].prefix}On`);
-    return !s || valueOf("master", 0, s) >= 0.5;
+    return !s || valueOf(FX, 0, s) >= 0.5;
   }
 
   /** The dynamic EQ (Grex's ducker): the live channels it listens to, its curve (as it is on the
@@ -1597,7 +1634,7 @@
       const column = element("div", "ldk-column");
       column.style.setProperty("--point", point.colour);
       const head = element("div", "ldk-head");
-      const light = toggle("master", 0, `${point.prefix}On`, "", "ldk-led", refreshEffects);
+      const light = toggle(FX, 0, `${point.prefix}On`, "", "ldk-led", refreshEffects);
       light.dataset.keepTitle = "1";
       light.title = `${point.name}: on or off (off, the music goes through it as it came; it still listens)`;
       light.setAttribute("aria-label", `${point.name} on`);
@@ -1622,10 +1659,10 @@
       key.title = "What it hears of the voices in its band, and its threshold";
       keys.push(key);
       const knobs = element("div", "ldk-knobs");
-      if (bell) knobs.append(knob("master", 0, `${point.prefix}Q`, "Q", "small"));
-      else knobs.append(knob("master", 0, "lvDepth", "Depth", "small"));
-      knobs.append(knob("master", 0, `${point.prefix}Thresh`, "Thresh", "small"), knob("master", 0, `${point.prefix}Ratio`, "Ratio", "small"),
-                   knob("master", 0, `${point.prefix}Attack`, "Attack", "small"), knob("master", 0, `${point.prefix}Release`, "Release", "small"));
+      if (bell) knobs.append(knob(FX, 0, `${point.prefix}Q`, "Q", "small"));
+      else knobs.append(knob(FX, 0, "lvDepth", "Depth", "small"));
+      knobs.append(knob(FX, 0, `${point.prefix}Thresh`, "Thresh", "small"), knob(FX, 0, `${point.prefix}Ratio`, "Ratio", "small"),
+                   knob(FX, 0, `${point.prefix}Attack`, "Attack", "small"), knob(FX, 0, `${point.prefix}Release`, "Release", "small"));
       column.append(head, key, knobs);
       columns.appendChild(column);
     });
@@ -1648,9 +1685,9 @@
   function renderCompressor(body) {
     const row = element("div", "lfx-row three");
     const knobs = element("div", "lfx-knobs");
-    knobs.append(knob("master", 0, "compThresh", "Threshold"), knob("master", 0, "compRatio", "Ratio"),
-                 knob("master", 0, "compAttack", "Attack"), knob("master", 0, "compRelease", "Release"),
-                 knob("master", 0, "compKnee", "Knee"), knob("master", 0, "compMakeup", "Makeup"));
+    knobs.append(knob(FX, 0, "compThresh", "Threshold"), knob(FX, 0, "compRatio", "Ratio"),
+                 knob(FX, 0, "compAttack", "Attack"), knob(FX, 0, "compRelease", "Release"),
+                 knob(FX, 0, "compKnee", "Knee"), knob(FX, 0, "compMakeup", "Makeup"));
     const display = effectDisplay("lfx-curve", "Its curve: how loud it goes in (across) and comes out (up), in dB, against a straight line (the dashed line: its Threshold)");
     row.append(knobs, display.holder);
     const reduction = effectMeter("Reduction", "How much the compressor pulls down");
@@ -1662,8 +1699,8 @@
   function renderDrive(body) {
     const row = element("div", "lfx-row");
     const knobs = element("div", "lfx-knobs");
-    knobs.append(knob("master", 0, "drive", "Drive"), knob("master", 0, "driveTone", "Tone"),
-                 knob("master", 0, "driveMix", "Mix"), knob("master", 0, "driveOut", "Output"));
+    knobs.append(knob(FX, 0, "drive", "Drive"), knob(FX, 0, "driveTone", "Tone"),
+                 knob(FX, 0, "driveMix", "Mix"), knob(FX, 0, "driveOut", "Output"));
     const display = effectDisplay("lfx-curve", "Its curve: the sound going in (across) and coming out (up), against a straight line");
     row.append(knobs, display.holder);
     const rounding = effectMeter("Rounding", "How far its curve rounds the loudest moments");
@@ -1685,7 +1722,7 @@
   function renderWidth(body) {
     const row = element("div", "lfx-row three");
     const knobs = element("div", "lfx-knobs");
-    knobs.append(knob("master", 0, "width", "Width"), knob("master", 0, "widthBass", "Bass Mono"), knob("master", 0, "widthOut", "Output"));
+    knobs.append(knob(FX, 0, "width", "Width"), knob(FX, 0, "widthBass", "Bass Mono"), knob(FX, 0, "widthOut", "Output"));
     const display = effectDisplay("lfx-goniometer", "The stereo as it leaves the width: mono stands straight up, wide spreads across, and a line lying flat is out of phase (it vanishes in mono)");
     row.append(knobs, display.holder);
     const meter = effectMeter("Correlation", "How alike the two sides are: +1 mono, 0 unrelated (wide), below 0 out of phase (it thins out in mono)");
@@ -1703,7 +1740,7 @@
     const { width, height } = canvas;
     if (width < 4 || height < 4) return;
     const ratio = window.devicePixelRatio || 1;
-    const on = valueOf("master", 0, spec("master", "widthOn")) >= 0.5;
+    const on = valueOf(FX, 0, spec("master", "widthOn")) >= 0.5;
     const cx = width / 2, cy = height / 2, radius = Math.min(width, height) / 2 - 10 * ratio;
     g.clearRect(0, 0, width, height);
     g.lineWidth = 1;
@@ -1740,7 +1777,7 @@
   function renderLimiter(body) {
     const row = element("div", "lfx-row three");
     const knobs = element("div", "lfx-knobs");
-    knobs.append(knob("master", 0, "limGain", "Gain"), knob("master", 0, "limCeiling", "Ceiling"), knob("master", 0, "limRelease", "Release"));
+    knobs.append(knob(FX, 0, "limGain", "Gain"), knob(FX, 0, "limCeiling", "Ceiling"), knob(FX, 0, "limRelease", "Release"));
     const display = effectDisplay("lfx-history", "Its last ten seconds: how loud it went in (dim), what came out (bright) and how much it pulled down (red, from the top); the dashed line is its Ceiling");
     row.append(knobs, display.holder);
     const input = effectMeter("In", "How loud it goes into the limiter, after Gain: past the mark (0 dBFS) it pulls it down (off: how loud it goes out)");
@@ -1767,7 +1804,7 @@
     const { width, height } = canvas;
     if (width < 4 || height < 4) return;
     const ratio = window.devicePixelRatio || 1;
-    const value = (id) => valueOf("master", 0, spec("master", id));
+    const value = (id) => valueOf(FX, 0, spec("master", id));
     const reach = 0.3 * Math.pow(10, Math.max(0, Math.min(24, value("drive"))) / 20);
     const keep = 1 / Math.tanh(reach);
     const mix = Math.max(0, Math.min(1, value("driveMix") / 100));
@@ -1804,7 +1841,7 @@
     const { width, height } = canvas;
     if (width < 4 || height < 4) return;
     const ratio = window.devicePixelRatio || 1;
-    const value = (id) => valueOf("master", 0, spec("master", id));
+    const value = (id) => valueOf(FX, 0, spec("master", id));
     const threshold = value("compThresh"), knee = Math.max(0, value("compKnee")), makeup = value("compMakeup");
     const slope = value("compRatio") > 1 ? 1 - 1 / value("compRatio") : 0;
     const on = value("compOn") >= 0.5;
@@ -1853,8 +1890,8 @@
   function recordLimiter(levels, now) {
     if (typeof levels.limiterIn !== "number") return;
     const input = levels.limiterIn, reduction = Math.max(0, Number(levels.limiter) || 0);
-    const on = valueOf("master", 0, spec("master", "limOn")) >= 0.5;
-    const output = on ? Math.min(valueOf("master", 0, spec("master", "limCeiling")), input - reduction) : input;
+    const on = valueOf(FX, 0, spec("master", "limOn")) >= 0.5;
+    const output = on ? Math.min(valueOf(FX, 0, spec("master", "limCeiling")), input - reduction) : input;
     limiterHistory.push({ at: now, input, output, reduction });
     // One older than the ten seconds stays: the line starts at the left edge.
     let old = 0;
@@ -1870,7 +1907,7 @@
     const { width, height } = canvas;
     if (width < 4 || height < 4) return;
     const ratio = window.devicePixelRatio || 1;
-    const value = (id) => valueOf("master", 0, spec("master", id));
+    const value = (id) => valueOf(FX, 0, spec("master", id));
     const on = value("limOn") >= 0.5;
     const ceiling = value("limCeiling");
     const TOP = 6, BOTTOM = -36;
@@ -1924,12 +1961,12 @@
   /** A bell's settings: where it sits, how wide, its Gain and its Duck (as a track's Volume has them). */
   function bellPoint(index) {
     const prefix = DUCK_POINTS[index].prefix;
-    const gain = valueOf("master", 0, spec("master", `${prefix}Gain`));
+    const gain = valueOf(FX, 0, spec("master", `${prefix}Gain`));
     return {
-      freq: valueOf("master", 0, spec("master", `${prefix}Freq`)),
-      q: valueOf("master", 0, spec("master", `${prefix}Q`)),
+      freq: valueOf(FX, 0, spec("master", `${prefix}Freq`)),
+      q: valueOf(FX, 0, spec("master", `${prefix}Q`)),
       gain,
-      duck: Math.min(gain, valueOf("master", 0, spec("master", `${prefix}Duck`)))
+      duck: Math.min(gain, valueOf(FX, 0, spec("master", `${prefix}Duck`)))
     };
   }
 
@@ -1962,7 +1999,7 @@
     g.clearRect(0, 0, width, height);
     const { ratio, top, bottom, toY } = duckerFrame(canvas);
     const yOfDb = (db) => toY(dbVol(db));
-    const on = (live.master.duck !== undefined ? live.master.duck : 1) >= 0.5;
+    const on = valueOf(FX, 0, spec("master", "duck")) >= 0.5;
 
     // The grid: octaves across; levels up and down, as it is (0 dB) in the middle.
     g.lineWidth = 1;
@@ -2047,7 +2084,7 @@
     });
 
     // The level point: a bar on the right, down from the middle (dim: its Depth; bright: now).
-    const levelDepth = valueOf("master", 0, spec("master", "lvDepth"));
+    const levelDepth = valueOf(FX, 0, spec("master", "lvDepth"));
     if (levelDepth > 0) {
       const levelOn = duckPointOn(LEVEL_POINT);
       const levelNow = on && duckLevels[LEVEL_POINT] && Number.isFinite(duckLevels[LEVEL_POINT][0]) ? Math.min(0, duckLevels[LEVEL_POINT][0]) : 0;
@@ -2060,7 +2097,7 @@
 
     // The keys: what each point hears, against its threshold.
     view.keys.forEach((key, index) => {
-      const threshold = valueOf("master", 0, spec("master", `${DUCK_POINTS[index].prefix}Thresh`));
+      const threshold = valueOf(FX, 0, spec("master", `${DUCK_POINTS[index].prefix}Thresh`));
       const heard = duckLevels[index] ? duckLevels[index][1] : -100;
       const at = (db) => clamp01((db + 70) / 70);
       key.querySelector("i").style.transform = `scaleX(${at(heard).toFixed(3)})`;
@@ -2097,13 +2134,13 @@
       const prefix = DUCK_POINTS[index].prefix;
       const gainSpec = spec("master", `${prefix}Gain`), duckSpec = spec("master", `${prefix}Duck`);
       const gain = Math.round(clamp01(Math.abs(p - 0.5) < 0.008 ? 0.5 : p) * 1000) / 1000;
-      setValue("master", 0, gainSpec, gain);
-      if (valueOf("master", 0, duckSpec) > gain) setValue("master", 0, duckSpec, gain);   // the Duck never above it
+      setValue(FX, 0, gainSpec, gain);
+      if (valueOf(FX, 0, duckSpec) > gain) setValue(FX, 0, duckSpec, gain);   // the Duck never above it
     };
     const setDuck = (index, p) => {
       const prefix = DUCK_POINTS[index].prefix;
-      const gain = valueOf("master", 0, spec("master", `${prefix}Gain`));
-      setValue("master", 0, spec("master", `${prefix}Duck`), Math.round(Math.min(gain, clamp01(p)) * 1000) / 1000);
+      const gain = valueOf(FX, 0, spec("master", `${prefix}Gain`));
+      setValue(FX, 0, spec("master", `${prefix}Duck`), Math.round(Math.min(gain, clamp01(p)) * 1000) / 1000);
     };
     const showValues = () => refreshEffects();
 
@@ -2132,7 +2169,7 @@
         }
       }
       const freqSpec = spec("master", `${DUCK_POINTS[drag.index].prefix}Freq`);
-      setValue("master", 0, freqSpec, Math.round(Math.max(freqSpec.min, Math.min(freqSpec.max, xToFreq(at.x + drag.dx, canvas.width)))));
+      setValue(FX, 0, freqSpec, Math.round(Math.max(freqSpec.min, Math.min(freqSpec.max, xToFreq(at.x + drag.dx, canvas.width)))));
       if (drag.handle === "gain") setGain(drag.index, at.frame.toP(at.y + drag.dy));
       else if (drag.handle === "duck") setDuck(drag.index, at.frame.toP(at.y + drag.dy));
       showValues();
@@ -2151,8 +2188,8 @@
       if (!at.hit) return;
       event.preventDefault();
       const qSpec = spec("master", `${DUCK_POINTS[at.hit.index].prefix}Q`);
-      const q = valueOf("master", 0, qSpec);
-      setValue("master", 0, qSpec, Math.max(qSpec.min, Math.min(qSpec.max, q * (event.deltaY < 0 ? 1.08 : 1 / 1.08))));
+      const q = valueOf(FX, 0, qSpec);
+      setValue(FX, 0, qSpec, Math.max(qSpec.min, Math.min(qSpec.max, q * (event.deltaY < 0 ? 1.08 : 1 / 1.08))));
       showValues();
     }, { passive: false });
     canvas.addEventListener("dblclick", (event) => {
@@ -2212,12 +2249,14 @@
   }
 
   /** The effects channel's window, floating over the studio (the master's FX button opens it). */
-  function openEffects(open) {
+  function openEffects(open, item = 0) {
     effectsOpen = open;
+    fxEditing = open ? item : 0;
     const box = $("live-effects-window");
     box.hidden = !open;
     const button = $("live-effects-button");
-    if (button) button.setAttribute("aria-expanded", String(open));
+    if (button) button.setAttribute("aria-expanded", String(open && !item));
+    showFxButtons();
     if (open) {
       renderEffects();
       placeEffects();
@@ -2255,7 +2294,7 @@
         { group: `Put the ${effect.name}'s controls back where they start? (Its switch stays as it is.)` },
         { label: `Reset the ${effect.name}`, value: true },
         { label: "Keep it", value: false }
-      ], (yes) => { if (yes) Hub.send("live", { action: "resetEffect", effect: effect.id }); });
+      ], (yes) => { if (yes) Hub.send("live", Object.assign({ action: "resetEffect", effect: effect.id }, fxEditing ? { item: fxEditing } : {})); });
     });
     // The studio resized: it stays inside it (back where it was put once there's room again).
     new ResizeObserver(() => { if (!box.hidden) placeEffects(); }).observe(box.parentElement);
@@ -2820,24 +2859,10 @@
     for (const row of box.querySelectorAll(".lpl-item")) row.classList.toggle("selected", Number(row.dataset.id) === id);
   }
 
-  function playlistItem(item, index, player) {
-    const open = opened.has(item.id);
-    const now = player.now === item.id, next = player.next === item.id;
-    const row = element("div", `lpl-item${open ? " open" : ""}${now ? " now" : ""}${now && playerPlaying() ? " playing" : ""}${next ? " next" : ""}`
-                               + `${item.missing ? " missing" : ""}${item.played && !now ? " played" : ""}${item.id === selectedItem ? " selected" : ""}`);
-    row.setAttribute("role", "listitem");
-    row.dataset.id = String(item.id);
-    row.addEventListener("click", (event) => {
-      if (event.target.closest(".lpl-play, .lpl-remove")) return;
-      selectPlaylistItem(item.id);
-    });
-
-    // Its banner: its place, its play button, its name (a video marked), its tempo and key, its
-    // timing, Next when it comes next, its options' arrow, and its x (off the list) in the corner.
-    const banner = element("div", "lpl-banner");
-
-    // Its play button (as Playlisted's): into the player, where Play starts it; one playing stops,
-    // back at its start. It never starts it itself: the player's Play does. Lit while it's in the player.
+  /** An item's play button (as Playlisted's): into the player, where Play starts it; one playing
+      stops, back at its start. It never starts it itself: the player's Play does. Lit while it's in
+      the player. */
+  function cueButton(item, now, next) {
     const cue = element("button", "lpl-play");
     cue.type = "button";
     cue.appendChild(playGlyph());
@@ -2849,6 +2874,59 @@
       Hub.send("live", { action: "playlistCue", id: item.id });
     });
     cue.addEventListener("dblclick", (event) => event.stopPropagation());
+    return cue;
+  }
+
+  /** An item's FX button: its window (the effects channel as this track has it). Marked when it has
+      FX of its own; its light shows while that track owns the effects (it's in the player). */
+  function fxButton(item) {
+    const own = Boolean(item.fx), heard = live.fxItem === item.id;
+    const button = smallButton(`lpl-fx${own ? " own" : ""}${heard ? " heard" : ""}`, "FX",
+      (own ? "Its FX: the effects as this track has them, taken as it comes into the player (crossfading in: where the one before ends)"
+           : "Its FX: none of its own yet (the effects stay as they are when it plays). A change in their window makes them its own")
+      + (heard ? ". Heard now: it's in the player" : ""),
+      (event) => {
+        event.stopPropagation();
+        selectPlaylistItem(item.id);
+        openEffects(!(effectsOpen && fxEditing === item.id), item.id);
+      });
+    button.dataset.id = String(item.id);
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-expanded", String(effectsOpen && fxEditing === item.id));
+    button.addEventListener("dblclick", (event) => event.stopPropagation());
+    return button;
+  }
+
+  /** The FX buttons lit for the window showing their track's FX. */
+  function showFxButtons() {
+    for (const button of document.querySelectorAll("#live-playlist .lpl-fx"))
+      button.setAttribute("aria-expanded", String(effectsOpen && fxEditing === Number(button.dataset.id)));
+  }
+
+  /** The classes an item's banner or slot wears: in the player, playing, next, missing, played, picked. */
+  function itemClasses(item, player) {
+    const now = player.now === item.id, next = player.next === item.id;
+    return `${now ? " now" : ""}${now && playerPlaying() ? " playing" : ""}${next ? " next" : ""}`
+         + `${item.missing ? " missing" : ""}${item.played && !now ? " played" : ""}${item.id === selectedItem ? " selected" : ""}`;
+  }
+
+  function playlistItem(item, index, player) {
+    const open = opened.has(item.id);
+    const now = player.now === item.id, next = player.next === item.id;
+    const row = element("div", `lpl-item${open ? " open" : ""}${now ? " now" : ""}${now && playerPlaying() ? " playing" : ""}${next ? " next" : ""}`
+                               + `${item.missing ? " missing" : ""}${item.played && !now ? " played" : ""}${item.id === selectedItem ? " selected" : ""}`);
+    row.setAttribute("role", "listitem");
+    row.dataset.id = String(item.id);
+    row.addEventListener("click", (event) => {
+      if (event.target.closest(".lpl-play, .lpl-remove, .lpl-fx")) return;
+      selectPlaylistItem(item.id);
+    });
+
+    // Its banner: its place, its play button, its name (a video marked), its tempo and key, its
+    // timing, Next when it comes next, its options' arrow, and its x (off the list) in the corner.
+    const banner = element("div", "lpl-banner");
+
+    const cue = cueButton(item, now, next);
     banner.draggable = true;
     const grip = element("span", "lpl-grip", "\u2807");
     grip.title = "Drag it up or down the list";
@@ -2871,7 +2949,7 @@
       renderPlaylist();
     });
     const remove = smallButton("lpl-remove", "\u00d7", "Off the playlist", () => Hub.send("live", { action: "playlistRemove", id: item.id }));
-    banner.append(grip, element("span", "lpl-number", String(index + 1)), cue, kind, name, tempo, keyChip, timingChip, nextChip, arrow, remove);
+    banner.append(grip, element("span", "lpl-number", String(index + 1)), cue, kind, name, tempo, keyChip, timingChip, nextChip, fxButton(item), arrow, remove);
     banner.title = (now ? "In the player. " : "Its play button alone puts it in the player (what's playing stops, back at its start). ")
       + "Click: pick it to edit (lit); double-click: its options";
     // A click picks it to edit (lit), never into the player: its play button alone does that. A
@@ -2888,79 +2966,215 @@
     });
     row.appendChild(banner);
 
-    if (open) {
-      const options = element("div", "lpl-options");
-
-      // Its tempo: the track's own (heard, or typed), and Sync to the player's tempo slider.
-      const tempoBox = element("div", "lpl-field");
-      const bpm = numberBox("lpl-bpm-input", `${item.title}: its tempo`, (value) => Hub.send("live", { action: "playlistBpm", id: item.id, bpm: value }));
-      bpm.value = item.bpm > 0 ? formatBpm(item.bpm) : "";
-      bpm.placeholder = "?";
-      bpm.title = "The track's own tempo (BPM): Sonify hears it, or type it";
-      tempoBox.append(element("span", "ld-caption", "BPM"), bpm);
-      const syncBox = element("div", "lpl-field");
-      const sync = smallButton("lv-switch lpl-sync", "Sync to player", "Sync to player: the track plays at the player's tempo, the song's (the player's SYNC lights with it). Off: as recorded",
-        () => sendItem(item.id, "sync", item.sync ? 0 : 1));
-      sync.setAttribute("aria-pressed", String(Boolean(item.sync)));
-      syncBox.appendChild(sync);
-
-      // Its key, in semitones.
-      const keyBox = element("div", "lpl-field");
-      const keyText = element("span", `ld-key-value${shift !== 0 ? " moved" : ""}`, shift === 0 ? "0" : `${shift > 0 ? "+" : "\u2212"}${Math.abs(shift)}`);
-      keyText.title = "Key: up or down in semitones (double-click: as recorded)";
-      keyText.addEventListener("dblclick", () => sendItem(item.id, "key", 0));
-      const down = smallButton("ld-small ld-step", "\u2212", "A semitone down", () => sendItem(item.id, "key", Math.max(-12, shift - 1)));
-      const up = smallButton("ld-small ld-step", "+", "A semitone up", () => sendItem(item.id, "key", Math.min(12, shift + 1)));
-      if (!live.canKeepKey) down.disabled = up.disabled = true;
-      keyBox.append(element("span", "ld-caption", "Key"), down, keyText, up);
-
-      // When the next one comes: at its end (0), seconds after (a pause), or before (below 0: a crossfade).
-      const timingBox = element("div", "lpl-field");
-      const timingInput = numberBox("lpl-timing-input", `${item.title}: when the next one comes`, (value) => sendItem(item.id, "timing", Math.max(-60, Math.min(60, value))), true);
-      timingInput.value = String(timing);
-      timingInput.title = "When the next track comes, in seconds: 0 at this one's end, 3 a 3-second pause after it, -5 a crossfade over its last 5 seconds (it fades out as the next fades in)";
-      timingBox.append(element("span", "ld-caption", "Next"), timingInput, element("span", "lpl-unit", "s"));
-
-      // Its volume: silence to as recorded (the middle), then up to +25 dB.
-      const volumeBox = element("div", "lpl-field lpl-volume");
-      const volume = element("input", "lpl-range");
-      volume.type = "range";
-      volume.min = "0";
-      volume.max = "1000";
-      volume.value = String(Math.round((item.volume !== undefined ? item.volume : 0.5) * 1000));
-      const volumeText = element("span", "lpl-value", trackVolumeText(Number(volume.value) / 1000));
-      volume.title = "Its volume: silence on the left, as recorded in the middle, +25 dB on the right (double-click: as recorded)";
-      let volumeTimer = 0;
-      volume.addEventListener("input", () => {
-        volumeText.textContent = trackVolumeText(Number(volume.value) / 1000);
-        clearTimeout(volumeTimer);
-        volumeTimer = setTimeout(() => sendItem(item.id, "volume", Number(volume.value) / 1000), 60);
-      });
-      // Held, the page waits to draw again (the slider would go from under the pointer).
-      volume.addEventListener("pointerdown", () => {
-        dragging++;
-        const release = () => {
-          window.removeEventListener("pointerup", release);
-          window.removeEventListener("pointercancel", release);
-          dragging = Math.max(0, dragging - 1);
-          if (renderDue && !dragging) setTimeout(render, 0);
-        };
-        window.addEventListener("pointerup", release);
-        window.addEventListener("pointercancel", release);
-      });
-      volume.addEventListener("change", () => sendItem(item.id, "volume", Number(volume.value) / 1000));
-      volume.addEventListener("dblclick", () => { volume.value = "500"; volumeText.textContent = trackVolumeText(0.5); sendItem(item.id, "volume", 0.5); });
-      volumeBox.append(element("span", "ld-caption", "Vol"), volume, volumeText);
-
-      // The controls a line apart: tempo | Sync | Key | Next, the volume under them.
-      const controls = element("div", "lpl-row");
-      controls.append(tempoBox, bannerSep(), syncBox, bannerSep(), keyBox, bannerSep(), timingBox);
-      const level = element("div", "lpl-row");
-      level.appendChild(volumeBox);
-      options.append(controls, level);
-      row.appendChild(options);
-    }
+    if (open) row.appendChild(itemOptions(item));
     return row;
+  }
+
+  /** A playlist's item's options: its tempo, Sync, Key, when the next comes, and its volume (under
+      its banner in the list, in its window in the gallery). */
+  function itemOptions(item) {
+    const shift = Math.round(item.key || 0);
+    const timing = Number(item.timing) || 0;
+    const options = element("div", "lpl-options");
+
+    // Its tempo: the track's own (heard, or typed), and Sync to the player's tempo slider.
+    const tempoBox = element("div", "lpl-field");
+    const bpm = numberBox("lpl-bpm-input", `${item.title}: its tempo`, (value) => Hub.send("live", { action: "playlistBpm", id: item.id, bpm: value }));
+    bpm.value = item.bpm > 0 ? formatBpm(item.bpm) : "";
+    bpm.placeholder = "?";
+    bpm.title = "The track's own tempo (BPM): Sonify hears it, or type it";
+    tempoBox.append(element("span", "ld-caption", "BPM"), bpm);
+    const syncBox = element("div", "lpl-field");
+    const sync = smallButton("lv-switch lpl-sync", "Sync to player", "Sync to player: the track plays at the player's tempo, the song's (the player's SYNC lights with it). Off: as recorded",
+      () => sendItem(item.id, "sync", item.sync ? 0 : 1));
+    sync.setAttribute("aria-pressed", String(Boolean(item.sync)));
+    syncBox.appendChild(sync);
+
+    // Its key, in semitones.
+    const keyBox = element("div", "lpl-field");
+    const keyText = element("span", `ld-key-value${shift !== 0 ? " moved" : ""}`, shift === 0 ? "0" : `${shift > 0 ? "+" : "\u2212"}${Math.abs(shift)}`);
+    keyText.title = "Key: up or down in semitones (double-click: as recorded)";
+    keyText.addEventListener("dblclick", () => sendItem(item.id, "key", 0));
+    const down = smallButton("ld-small ld-step", "\u2212", "A semitone down", () => sendItem(item.id, "key", Math.max(-12, shift - 1)));
+    const up = smallButton("ld-small ld-step", "+", "A semitone up", () => sendItem(item.id, "key", Math.min(12, shift + 1)));
+    if (!live.canKeepKey) down.disabled = up.disabled = true;
+    keyBox.append(element("span", "ld-caption", "Key"), down, keyText, up);
+
+    // When the next one comes: at its end (0), seconds after (a pause), or before (below 0: a crossfade).
+    const timingBox = element("div", "lpl-field");
+    const timingInput = numberBox("lpl-timing-input", `${item.title}: when the next one comes`, (value) => sendItem(item.id, "timing", Math.max(-60, Math.min(60, value))), true);
+    timingInput.value = String(timing);
+    timingInput.title = "When the next track comes, in seconds: 0 at this one's end, 3 a 3-second pause after it, -5 a crossfade over its last 5 seconds (it fades out as the next fades in)";
+    timingBox.append(element("span", "ld-caption", "Next"), timingInput, element("span", "lpl-unit", "s"));
+
+    // Its volume: silence to as recorded (the middle), then up to +25 dB.
+    const volumeBox = element("div", "lpl-field lpl-volume");
+    const volume = element("input", "lpl-range");
+    volume.type = "range";
+    volume.min = "0";
+    volume.max = "1000";
+    volume.value = String(Math.round((item.volume !== undefined ? item.volume : 0.5) * 1000));
+    const volumeText = element("span", "lpl-value", trackVolumeText(Number(volume.value) / 1000));
+    volume.title = "Its volume: silence on the left, as recorded in the middle, +25 dB on the right (double-click: as recorded)";
+    let volumeTimer = 0;
+    volume.addEventListener("input", () => {
+      volumeText.textContent = trackVolumeText(Number(volume.value) / 1000);
+      clearTimeout(volumeTimer);
+      volumeTimer = setTimeout(() => sendItem(item.id, "volume", Number(volume.value) / 1000), 60);
+    });
+    // Held, the page waits to draw again (the slider would go from under the pointer).
+    volume.addEventListener("pointerdown", () => {
+      dragging++;
+      const release = () => {
+        window.removeEventListener("pointerup", release);
+        window.removeEventListener("pointercancel", release);
+        dragging = Math.max(0, dragging - 1);
+        if (renderDue && !dragging) setTimeout(render, 0);
+      };
+      window.addEventListener("pointerup", release);
+      window.addEventListener("pointercancel", release);
+    });
+    volume.addEventListener("change", () => sendItem(item.id, "volume", Number(volume.value) / 1000));
+    volume.addEventListener("dblclick", () => { volume.value = "500"; volumeText.textContent = trackVolumeText(0.5); sendItem(item.id, "volume", 0.5); });
+    volumeBox.append(element("span", "ld-caption", "Vol"), volume, volumeText);
+
+    // The controls a line apart: tempo | Sync | Key | Next, the volume under them.
+    const controls = element("div", "lpl-row");
+    controls.append(tempoBox, bannerSep(), syncBox, bannerSep(), keyBox, bannerSep(), timingBox);
+    const level = element("div", "lpl-row");
+    level.appendChild(volumeBox);
+    options.append(controls, level);
+    return options;
+  }
+
+  /** The gallery's slot for an item: its place, its name (a video marked), Next when it comes next,
+      its play button, its e (its options' window) and its x (off the list). A click picks it (lit),
+      a double-click opens its options; dragged, it moves along the gallery. */
+  function playlistSlot(item, index, player) {
+    const now = player.now === item.id, next = player.next === item.id;
+    const slot = element("div", `lpl-item lpl-slot${itemClasses(item, player)}${item.id === editingItem ? " editing" : ""}`);
+    slot.setAttribute("role", "listitem");
+    slot.dataset.id = String(item.id);
+    slot.draggable = true;
+    slot.title = (now ? "In the player. " : "Its play button puts it in the player (what's playing stops, back at its start). ")
+      + "Click: pick it (lit); double-click or e: its options";
+
+    const top = element("div", "lps-top");
+    const kind = element("span", "lpl-kind", item.video ? "\u{1F3AC}" : "");
+    kind.title = item.video ? "A video: its picture on the show's screen" : "";
+    const remove = smallButton("lpl-remove", "\u00d7", "Off the playlist", (event) => {
+      event.stopPropagation();
+      Hub.send("live", { action: "playlistRemove", id: item.id });
+    });
+    top.append(element("span", "lps-number", String(index + 1)), kind, remove);
+
+    const name = element("div", "lps-name", item.title || "");
+    name.title = item.missing ? `${item.path}\nThe file isn't there any more.` : item.path;
+
+    const foot = element("div", "lps-foot");
+    const nextChip = element("span", "lpl-next", next ? "Next" : "");
+    nextChip.title = next ? "It plays next: it's ready behind the player" : "";
+    const edit = smallButton("lps-edit", "e", "Its options: its tempo, Sync, Key, when the next comes and its Volume", (event) => {
+      event.stopPropagation();
+      selectPlaylistItem(item.id);
+      openItemEditor(editingItem === item.id ? 0 : item.id);
+    });
+    edit.setAttribute("aria-haspopup", "dialog");
+    edit.setAttribute("aria-expanded", String(item.id === editingItem));
+    edit.addEventListener("dblclick", (event) => event.stopPropagation());
+    foot.append(cueButton(item, now, next), nextChip, fxButton(item), edit);
+
+    slot.append(top, name, foot);
+    slot.addEventListener("click", (event) => {
+      if (event.target.closest("button")) return;
+      selectPlaylistItem(item.id);
+    });
+    slot.addEventListener("dblclick", (event) => {
+      if (event.target.closest("button")) return;
+      selectPlaylistItem(item.id);
+      openItemEditor(item.id);
+    });
+    slot.addEventListener("dragstart", (event) => {
+      event.dataTransfer.setData("text/sonify-item", String(item.id));
+      event.dataTransfer.effectAllowed = "move";
+    });
+    return slot;
+  }
+
+  // ---------------------------------------------------------------- an item's options' window (the gallery)
+  /** Next to the playlist, level with its slot: its name, its file, and its options as the list's
+      banner opens to show them. Esc, its x or a click outside closes it. */
+  function itemEditor() {
+    let box = $("live-item-editor");
+    if (box) return box;
+    box = element("div", "live-item-editor");
+    box.id = "live-item-editor";
+    box.setAttribute("role", "dialog");
+    box.hidden = true;
+    $("live-studio").appendChild(box);
+    document.addEventListener("pointerdown", (event) => {
+      if (!editingItem || box.contains(event.target) || event.target.closest(".lps-edit")) return;
+      openItemEditor(0);
+    }, true);
+    document.addEventListener("keydown", (event) => {
+      if (editingItem && event.key === "Escape") { event.stopPropagation(); openItemEditor(0); }
+    }, true);
+    return box;
+  }
+
+  function openItemEditor(id) {
+    const before = editingItem;
+    editingItem = id;
+    const box = itemEditor();
+    if (!id) {
+      box.hidden = true;
+      box.textContent = "";
+    }
+    for (const slot of document.querySelectorAll("#live-playlist .lpl-slot")) {
+      const on = Number(slot.dataset.id) === id;
+      slot.classList.toggle("editing", on);
+      const edit = slot.querySelector(".lps-edit");
+      if (edit) edit.setAttribute("aria-expanded", String(on));
+    }
+    if (id) fillItemEditor(id !== before);
+  }
+
+  /** Its contents, as the item is now (placed again when it's just opened). */
+  function fillItemEditor(place) {
+    const box = itemEditor();
+    const items = live.playlist || [];
+    const index = items.findIndex((i) => i.id === editingItem);
+    if (index < 0 || playlistView !== "gallery" || !modeIs("live", "stream")) {
+      openItemEditor(0);
+      return;
+    }
+    const item = items[index];
+    box.textContent = "";
+    box.setAttribute("aria-label", `${item.title}: its options`);
+    const head = element("header", "lie-head");
+    const name = element("span", "lie-name", item.title || "");
+    name.title = item.path;
+    head.append(element("span", "lps-number", String(index + 1)), element("span", "lpl-kind", item.video ? "\u{1F3AC}" : ""), name,
+                smallButton("ls-close", "\u00d7", "Close", () => openItemEditor(0)));
+    const path = element("div", "lie-path", item.missing ? "The file isn't there any more." : item.path || "");
+    path.title = item.path || "";
+    box.append(head, path, itemOptions(item));
+    box.hidden = false;
+    if (place) placeItemEditor();
+  }
+
+  /** To the left of the playlist, its top level with its slot's (inside the studio). */
+  function placeItemEditor() {
+    const box = itemEditor();
+    const area = $("live-studio").getBoundingClientRect();
+    const panel = $("live-playlist").closest(".live-panel").getBoundingClientRect();
+    const slot = document.querySelector(`#live-playlist .lpl-slot[data-id="${editingItem}"]`);
+    const at = slot ? slot.getBoundingClientRect() : panel;
+    const w = box.offsetWidth, h = box.offsetHeight;
+    const left = Math.max(8, panel.left - area.left - w - 8);
+    const top = Math.max(8, Math.min(area.height - h - 8, at.top - area.top));
+    box.style.left = `${Math.round(left)}px`;
+    box.style.top = `${Math.round(top)}px`;
   }
 
   /** A track's timing, short: "\u22125s" (a crossfade), "+3s" (a pause). */
@@ -2970,22 +3184,42 @@
     const box = $("live-playlist");
     if (!box) return;
     box.textContent = "";
+    const gallery = playlistView === "gallery";
+    box.classList.toggle("gallery", gallery);
+    for (const button of $("live-playlist-view").querySelectorAll("button"))
+      button.setAttribute("aria-checked", String(button.dataset.view === playlistView));
     const items = live.playlist || [];
     $("live-playlist-count").textContent = (live.playlistFile ? `${live.playlistFile} \u00b7 ` : "") + (items.length ? `${items.length} track${items.length === 1 ? "" : "s"}` : "");
     const auto = $("live-playlist-auto");
     auto.setAttribute("aria-checked", String(live.playlistAuto));
     const player = playerItems();
-    items.forEach((item, index) => box.appendChild(playlistItem(item, index, player)));
+    items.forEach((item, index) => box.appendChild(gallery ? playlistSlot(item, index, player) : playlistItem(item, index, player)));
+    // The gallery's last row filled out with empty slots (where a drop goes at the end).
+    if (gallery && items.length % 3) for (let i = items.length % 3; i < 3; i++) box.appendChild(element("div", "lps-empty"));
     if (!items.length)
-      box.appendChild(element("p", "live-empty", "Drop tracks and videos here, from the library or straight from a folder on the computer (or double-click them in the library). With Auto on they play in turn, each after the one before; a track's play button puts it in the player (Play starts it). Each one opens to show its tempo, Sync, Key, when the next comes and its Volume."));
+      box.appendChild(element("p", "live-empty", "Drop tracks and videos here, from the library or straight from a folder on the computer (or double-click them in the library). With Auto on they play in turn, each after the one before; a track's play button puts it in the player (Play starts it). "
+        + (gallery ? "Each slot's e button opens its tempo, Sync, Key, when the next comes and its Volume." : "Each one opens to show its tempo, Sync, Key, when the next comes and its Volume.")));
+    if (editingItem) fillItemEditor(false);
   }
 
-  /** Where a drop lands in the list: the item it's over (its upper half: before it). */
+  /** The playlist shown as a list or a gallery (kept for next time). */
+  function setPlaylistView(view) {
+    if (view === playlistView) return;
+    playlistView = view;
+    try { localStorage.setItem(VIEW_KEY, view); } catch (error) { /* this run only */ }
+    if (editingItem) openItemEditor(0);
+    renderPlaylist();
+  }
+
+  /** Where a drop lands: the item it's over (the list: its upper half, before it; the gallery: its
+      left half, before it). */
   function dropPlace(event) {
     const rows = [...$("live-playlist").querySelectorAll(".lpl-item")];
+    const gallery = playlistView === "gallery";
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i].getBoundingClientRect();
-      if (event.clientY < r.top + r.height / 2) return i;
+      if (!gallery && event.clientY < r.top + r.height / 2) return i;
+      if (gallery && (event.clientY < r.top || (event.clientY < r.bottom && event.clientX < r.left + r.width / 2))) return i;
     }
     return rows.length;
   }
@@ -3055,6 +3289,8 @@
       $("live-playlist-auto").setAttribute("aria-checked", String(live.playlistAuto));
       Hub.send("live", { action: "playlistAuto", on: live.playlistAuto });
     });
+    for (const button of $("live-playlist-view").querySelectorAll("button"))
+      button.addEventListener("click", () => setPlaylistView(button.dataset.view));
     $("live-playlist-open").addEventListener("click", () => Hub.send("live", { action: "playlistOpen" }));
     $("live-playlist-save").addEventListener("click", () => Hub.send("live", { action: "playlistSave" }));
     $("live-playlist-clear").addEventListener("click", (event) => {
@@ -3063,6 +3299,143 @@
                                            { label: "Clear the playlist", value: true }, { label: "Keep it", value: false }],
         (yes) => { if (yes) Hub.send("live", { action: "playlistClear" }); });
     });
+  }
+
+  // ---------------------------------------------------------------- the dividers
+  /** The playlist's tabs: the lines between the studio's parts dragged, each part taking from the
+      one beside it: the playlist's left edge (the player and the panels under it give way), the
+      line under the player and mixer (the live channels and the library give way), and the line
+      between the live channels and the library. Kept for next time; a double-click puts that
+      line's parts back as they were. */
+  const SPLIT_KEY = "sonify.live.split";
+  const SPLIT_MIN = { channels: 170, library: 170, playlist: 280, stage: 210, lower: 120 };
+  let splits = {};                               // { c1, c2, c3 } the columns, { r1, r2 } the rows (px, as fr)
+  try { const kept = JSON.parse(localStorage.getItem(SPLIT_KEY) || "{}"); if (kept && typeof kept === "object") splits = kept; } catch (error) { /* none kept */ }
+
+  function applySplits() {
+    const body = document.querySelector("#live-studio .live-body");
+    if (!body) return;
+    for (const key of ["c1", "c2", "c3", "r1", "r2"]) {
+      const value = Number(splits[key]);
+      if (value > 0) body.style.setProperty(`--split-${key}`, `${value}fr`);
+      else body.style.removeProperty(`--split-${key}`);
+    }
+  }
+
+  function keepSplits() {
+    try { localStorage.setItem(SPLIT_KEY, JSON.stringify(splits)); } catch (error) { /* this run only */ }
+  }
+
+  /** The parts' places now (relative to the body). */
+  function splitParts() {
+    const studio = $("live-studio");
+    const body = studio.querySelector(".live-body");
+    const rect = (el) => el.getBoundingClientRect();
+    return {
+      body, area: rect(body),
+      stage: rect($("live-stage")),
+      channels: rect(studio.querySelector(".live-channels-panel")),
+      library: rect(studio.querySelector(".live-library-panel")),
+      playlist: rect(studio.querySelector(".live-playlist-panel"))
+    };
+  }
+
+  /** The handles over the gaps between the parts (none in DJ show). */
+  function placeSplits() {
+    const handles = [...document.querySelectorAll("#live-studio .live-split")];
+    const visible = shown && modeIs("live", "stream");
+    for (const handle of handles) handle.hidden = !visible;
+    if (!visible) return;
+    const at = splitParts();
+    if (!(at.playlist.width > 0) || !(at.stage.height > 0)) {
+      for (const handle of handles) handle.hidden = true;
+      return;
+    }
+    const place = (handle, left, top, width, height) => {
+      handle.style.left = `${Math.round(left - at.area.left)}px`;
+      handle.style.top = `${Math.round(top - at.area.top)}px`;
+      handle.style.width = `${Math.round(width)}px`;
+      handle.style.height = `${Math.round(height)}px`;
+    };
+    for (const handle of handles) {
+      const kind = handle.dataset.split;
+      if (kind === "playlist") place(handle, at.stage.right, at.playlist.top, at.playlist.left - at.stage.right, at.playlist.height);
+      else if (kind === "rows") place(handle, at.stage.left, at.stage.bottom, at.stage.width, at.channels.top - at.stage.bottom);
+      else place(handle, at.channels.right, at.channels.top, at.library.left - at.channels.right, at.channels.height);
+    }
+  }
+
+  function wireSplits() {
+    const body = document.querySelector("#live-studio .live-body");
+    const titles = {
+      playlist: "Drag: the playlist wider or narrower (the player and the panels under it give way). Double-click: as it was",
+      rows: "Drag: the player and mixer taller or shorter (the live channels and the library give way). Double-click: as it was",
+      lower: "Drag: the live channels wider or narrower (the library gives way). Double-click: as it was"
+    };
+    for (const kind of ["playlist", "rows", "lower"]) {
+      const handle = element("div", `live-split ${kind === "rows" ? "across" : "down"}`);
+      handle.dataset.split = kind;
+      handle.title = titles[kind];
+      handle.hidden = true;
+      body.appendChild(handle);
+      handle.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        handle.setPointerCapture(event.pointerId);
+        handle.classList.add("dragging");
+        dragging++;
+        const at = splitParts();
+        const start = { x: event.clientX, y: event.clientY, c1: at.channels.width, c2: at.library.width, c3: at.playlist.width,
+                        r1: at.stage.height, r2: at.channels.height };
+        const clamp = (v, lo, hi) => Math.max(lo, Math.min(Math.max(lo, hi), v));
+        const move = (e) => {
+          const dx = e.clientX - start.x, dy = e.clientY - start.y;
+          if (kind === "playlist") {
+            // The playlist from the two columns left of it, each giving way as much as it is wide.
+            const left = start.c1 + start.c2, all = left + start.c3;
+            const c3 = clamp(start.c3 - dx, SPLIT_MIN.playlist, all - SPLIT_MIN.channels - SPLIT_MIN.library);
+            const c1 = clamp(start.c1 * (all - c3) / left, SPLIT_MIN.channels, all - c3 - SPLIT_MIN.library);
+            Object.assign(splits, { c1, c2: all - c3 - c1, c3 });
+          } else if (kind === "lower") {
+            const pair = start.c1 + start.c2;
+            const c1 = clamp(start.c1 + dx, SPLIT_MIN.channels, pair - SPLIT_MIN.library);
+            Object.assign(splits, { c1, c2: pair - c1, c3: start.c3 });
+          } else {
+            const pair = start.r1 + start.r2;
+            const r1 = clamp(start.r1 + dy, SPLIT_MIN.stage, pair - SPLIT_MIN.lower);
+            Object.assign(splits, { r1, r2: pair - r1 });
+          }
+          applySplits();
+          placeSplits();
+        };
+        const end = () => {
+          handle.removeEventListener("pointermove", move);
+          handle.removeEventListener("pointerup", end);
+          handle.removeEventListener("lostpointercapture", end);
+          handle.classList.remove("dragging");
+          dragging = Math.max(0, dragging - 1);
+          keepSplits();
+          if (effectsOpen) placeEffects();
+          if (editingItem) placeItemEditor();
+          if (renderDue && !dragging) setTimeout(render, 0);
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", end);
+        handle.addEventListener("lostpointercapture", end);
+      });
+      handle.addEventListener("dblclick", () => {
+        if (kind === "rows") { delete splits.r1; delete splits.r2; }
+        else { delete splits.c1; delete splits.c2; delete splits.c3; }
+        keepSplits();
+        applySplits();
+        placeSplits();
+      });
+    }
+    applySplits();
+    // The parts move as the window, the panels and the tab change: the handles follow.
+    const follow = new ResizeObserver(() => requestAnimationFrame(placeSplits));
+    follow.observe(body);
+    for (const el of [$("live-stage"), body.querySelector(".live-channels-panel"), body.querySelector(".live-playlist-panel")]) follow.observe(el);
   }
 
   // ---------------------------------------------------------------- the page
@@ -3186,12 +3559,16 @@
     if (modeIs("live", "stream")) {
       renderChannels();
       renderPlaylist();
+    } else if (editingItem) {
+      openItemEditor(0);
     }
+    if (effectsOpen && fxEditing && (!fxTrack() || !modeIs("live", "stream"))) openEffects(false);
     if (effectsOpen) renderEffects();
     if (modeIs("dj")) renderPads();
     renderLibrary();
     renderStream();
     showScreen();
+    requestAnimationFrame(placeSplits);
   }
 
   function show(on) {
@@ -3245,6 +3622,7 @@
         playlist: data.playlist || [],
         playlistAuto: data.playlistAuto !== false,
         playlistFile: data.playlistFile || "",
+        fxItem: Number(data.fxItem) || 0,
         outputs: data.outputs || [],
         phonesOutput: data.phonesOutput || 0,
         recording: Boolean(data.recording),
@@ -3479,5 +3857,6 @@
       renderLibrary();
     });
     wirePlaylist();
+    wireSplits();
   });
 })();

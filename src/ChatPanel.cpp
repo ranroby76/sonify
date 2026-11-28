@@ -4,6 +4,9 @@
 #include "Skills.h"   // the inspiration pool's looks, for the Look picker
 #include "StellaLookAndFeel.h"
 
+#include <algorithm>
+#include <cstring>
+
 namespace
 {
     constexpr int columnWidth      = 820;  // the chat sits in one centred column
@@ -17,6 +20,198 @@ namespace
     constexpr int infoLineHeight   = 30;   // ...or its line above the conversation
 
     const juce::Colour pillYellow { 0xffffcc00 };
+
+    //==============================================================================
+    // A plugin's full code, read for what its own build files say: its type (1 instrument,
+    // 2 effect, 3 MIDI FX, as ChatPanel::BuildType; 0: they don't say) and its product name.
+    struct BuildFacts
+    {
+        int type = 0;
+        juce::String name;
+    };
+
+    // Folders that aren't the plugin's own build files: the framework, builds, libraries.
+    const juce::StringArray notTheirs { "juce", "build", "builds", "out", "bin", "obj", "x64", "x86", "debug", "release",
+                                        "node_modules", "third_party", "thirdparty", "external", "vendor", "deps", "libs", "lib",
+                                        "modules", "submodules", "iplug2", "dependencies", "__macosx", "cmake-build-debug",
+                                        "cmake-build-release" };
+
+    bool isBuildFile (const juce::String& fileName)
+    {
+        return fileName.equalsIgnoreCase ("CMakeLists.txt") || fileName.endsWithIgnoreCase (".jucer") || fileName.equalsIgnoreCase ("config.h");
+    }
+
+    bool isYes (const juce::String& value)
+    {
+        const auto v = value.trim().unquoted().toUpperCase();
+        return v == "TRUE" || v == "ON" || v == "YES" || v == "Y" || v == "1";
+    }
+
+    /** A clean name: no quotes, no CMake variables, no "-main" a GitHub zip adds. */
+    juce::String cleanName (juce::String name)
+    {
+        name = name.trim().unquoted().trim();
+
+        if (name.contains ("${") || name.contains ("@"))
+            return {};
+
+        for (const auto* tail : { "-main", "-master", "_main", "_master" })
+            if (name.endsWithIgnoreCase (tail))
+                name = name.dropLastCharacters ((int) std::strlen (tail));
+
+        return name.substring (0, 60).trim();
+    }
+
+    /** juce_add_plugin (...) in a CMakeLists.txt: IS_SYNTH, IS_MIDI_EFFECT and PRODUCT_NAME. */
+    BuildFacts readCMake (const juce::String& text)
+    {
+        // Without its comments.
+        juce::String code;
+
+        for (const auto& line : juce::StringArray::fromLines (text))
+        {
+            bool quoted = false;
+            int cut = line.length();
+
+            for (int i = 0; i < line.length(); ++i)
+            {
+                if (line[i] == '"')
+                {
+                    quoted = ! quoted;
+                }
+                else if (line[i] == '#' && ! quoted)
+                {
+                    cut = i;
+                    break;
+                }
+            }
+
+            code << line.substring (0, cut) << "\n";
+        }
+
+        const auto at = code.indexOfIgnoreCase ("juce_add_plugin");
+
+        if (at < 0)
+            return {};
+
+        const auto open = code.indexOfChar (at, '(');
+
+        if (open < 0)
+            return {};
+
+        // Its arguments, up to the bracket that closes it.
+        juce::StringArray words;
+        juce::String word;
+        bool quoted = false;
+        int depth = 1;
+
+        for (int i = open + 1; i < code.length() && depth > 0; ++i)
+        {
+            const auto c = code[i];
+
+            if (c == '"')
+            {
+                quoted = ! quoted;
+                word << c;
+                continue;
+            }
+
+            if (! quoted && c == '(') ++depth;
+            if (! quoted && c == ')' && --depth == 0) break;
+
+            if (! quoted && juce::CharacterFunctions::isWhitespace (c))
+            {
+                if (word.isNotEmpty()) words.add (word);
+                word.clear();
+            }
+            else
+            {
+                word << c;
+            }
+        }
+
+        if (word.isNotEmpty())
+            words.add (word);
+
+        BuildFacts facts;
+        bool synth = false, midiEffect = false;
+
+        for (int i = 0; i + 1 < words.size(); ++i)
+        {
+            const auto key = words[i].toUpperCase();
+
+            if (key == "IS_SYNTH")              synth = isYes (words[i + 1]);
+            else if (key == "IS_MIDI_EFFECT")   midiEffect = isYes (words[i + 1]);
+            else if (key == "PRODUCT_NAME")     facts.name = cleanName (words[i + 1]);
+        }
+
+        if (facts.name.isEmpty() && ! words.isEmpty())
+            facts.name = cleanName (words[0]);   // the target's name
+
+        facts.type = midiEffect ? 3 : synth ? 1 : 2;   // JUCE's own default: an effect
+        return facts;
+    }
+
+    /** A Projucer project: an audio plugin's characteristics and its name. */
+    BuildFacts readJucer (const juce::String& text)
+    {
+        const auto xml = juce::XmlDocument::parse (text);
+
+        if (xml == nullptr || ! xml->hasTagName ("JUCERPROJECT") || ! xml->getStringAttribute ("projectType").equalsIgnoreCase ("audioplug"))
+            return {};
+
+        const auto characteristics = xml->getStringAttribute ("pluginCharacteristicsValue");
+        const bool midiEffect = characteristics.contains ("pluginIsMidiEffectPlugin") || isYes (xml->getStringAttribute ("pluginIsMidiEffectPlugin"));
+        const bool synth = characteristics.contains ("pluginIsSynth") || isYes (xml->getStringAttribute ("pluginIsSynth"));
+
+        BuildFacts facts;
+        facts.type = midiEffect ? 3 : synth ? 1 : 2;
+        facts.name = cleanName (xml->getStringAttribute ("name"));
+        return facts;
+    }
+
+    /** iPlug2's config.h: PLUG_TYPE (0 an effect, 1 an instrument, 2 a MIDI effect) and PLUG_NAME. */
+    BuildFacts readIPlugConfig (const juce::String& text)
+    {
+        BuildFacts facts;
+
+        for (const auto& line : juce::StringArray::fromLines (text))
+        {
+            const auto words = juce::StringArray::fromTokens (line.trim(), " \t", "\"");
+
+            if (words.size() < 3 || words[0] != "#define")
+                continue;
+
+            if (words[1] == "PLUG_TYPE")
+            {
+                const auto kind = words[2].getIntValue();
+                facts.type = kind == 1 ? 1 : kind == 2 ? 3 : 2;
+            }
+            else if (words[1] == "PLUG_NAME")
+            {
+                facts.name = cleanName (words[2]);
+            }
+        }
+
+        return facts.type != 0 ? facts : BuildFacts {};
+    }
+
+    BuildFacts readBuildFile (const juce::String& fileName, const juce::String& text)
+    {
+        if (fileName.equalsIgnoreCase ("CMakeLists.txt"))   return readCMake (text);
+        if (fileName.endsWithIgnoreCase (".jucer"))         return readJucer (text);
+        return readIPlugConfig (text);
+    }
+
+    /** A path's folders (not its file) include one that isn't the plugin's own. */
+    bool inOtherCode (const juce::StringArray& folders)
+    {
+        for (const auto& folder : folders)
+            if (folder.startsWithChar ('.') || notTheirs.contains (folder.toLowerCase()))
+                return true;
+
+        return false;
+    }
 
     /** Whether text is written right to left (Hebrew, Arabic, Persian...): its first letter that
         has a direction decides, as a web page's dir="auto" does. */
@@ -46,6 +241,9 @@ namespace
             "  \xe2\x80\xa2 Effect: a warm tape delay with wow and flutter\n"
             "  \xe2\x80\xa2 MIDI FX: an arpeggiator that follows the chord\n"
             "  \xe2\x80\xa2 Widget: anything else, like a tuner or a spectrum display\n\n"
+            "Already have a plugin's full code, made with Claude, ChatGPT or another AI, or taken from GitHub? "
+            "Drop its folder (or a zip) on the code niche below, or click Choose a code folder: Fanan AI rebuilds it "
+            "here with its own sound and parameters, and gives it a panel you design yourself in Edit UI.\n\n"
             "What to expect: a plugin like that bass synth is about 300 credits to build. Fanan AI prices "
             "every plan before it starts, and nothing is built until you approve it.\n\n"
             "Then reshape its panel in Edit UI, and play it in your songs.");
@@ -216,6 +414,14 @@ ChatPanel::ChatPanel()
     openButton.onClick = [this] { if (onOpenPlugin != nullptr) onOpenPlugin(); };
     addAndMakeVisible (newPluginButton);
     addAndMakeVisible (openButton);
+
+    // The code niche's button: a plugin's full code, made elsewhere, to rebuild here.
+    codeFolderButton.setButtonText (juce::String::fromUTF8 ("Choose a code folder\xe2\x80\xa6"));
+    codeFolderButton.setColour (juce::TextButton::buttonColourId, Theme::raised);
+    codeFolderButton.setTooltip ("Choose the folder of a plugin's full code (from Claude, ChatGPT, another AI or GitHub): "
+                                 "Fanan AI rebuilds it here, with its own sound and parameters, on a panel you design");
+    codeFolderButton.onClick = [this] { chooseCodeFolder(); };
+    addChildComponent (codeFolderButton);
 
     // The plan bar's buttons: what they do depends on what the plan waits for.
     planFirst.setColour (juce::TextButton::buttonColourId, Theme::accent);
@@ -442,6 +648,219 @@ void ChatPanel::chooseFiles()
                         });
 }
 
+ChatPanel::CodeFacts ChatPanel::readCodeFacts (const juce::File& code)
+{
+    // Its build files, the shallowest first (a repository's own, not its libraries'): the first
+    // that says what the plugin is.
+    struct Found { int depth; juce::String name; std::function<juce::String()> read; };
+    std::vector<Found> found;
+    constexpr juce::int64 biggest = 1024 * 1024;
+
+    if (code.isDirectory())
+    {
+        std::function<void (const juce::File&, int)> look = [&] (const juce::File& folder, int depth)
+        {
+            for (const auto& child : folder.findChildFiles (juce::File::findFilesAndDirectories, false))
+            {
+                if (child.isDirectory())
+                {
+                    if (depth < 2 && ! inOtherCode ({ child.getFileName() }))
+                        look (child, depth + 1);
+                }
+                else if (isBuildFile (child.getFileName()) && child.getSize() < biggest)
+                {
+                    found.push_back ({ depth, child.getFileName(), [child] { return child.loadFileAsString(); } });
+                }
+            }
+        };
+
+        look (code, 0);
+
+        // A folder inside the plugin (its Source folder, say) may have no build file that says what
+        // the plugin is: the plugin's are in the folder it lies in, or the one above that (their
+        // own files only). They're read after the folder's own.
+        auto above = code.getParentDirectory();
+
+        for (int level = 0; level < 2 && above != above.getParentDirectory(); ++level, above = above.getParentDirectory())
+            for (const auto& child : above.findChildFiles (juce::File::findFiles, false))
+                if (isBuildFile (child.getFileName()) && child.getSize() < biggest)
+                    found.push_back ({ 100 + level, child.getFileName(), [child] { return child.loadFileAsString(); } });
+    }
+    else if (code.hasFileExtension ("zip"))
+    {
+        auto zip = std::make_shared<juce::ZipFile> (code);
+
+        for (int i = 0; i < zip->getNumEntries(); ++i)
+        {
+            const auto* entry = zip->getEntry (i);
+            auto parts = juce::StringArray::fromTokens (entry->filename.replaceCharacter ('\\', '/'), "/", {});
+            parts.removeEmptyStrings();
+
+            if (parts.isEmpty() || ! isBuildFile (parts[parts.size() - 1]) || entry->uncompressedSize >= biggest || parts.size() > 4)
+                continue;
+
+            const auto fileName = parts[parts.size() - 1];
+            parts.remove (parts.size() - 1);
+
+            if (! inOtherCode (parts))
+                found.push_back ({ parts.size(), fileName, [zip, i]
+                                   {
+                                       std::unique_ptr<juce::InputStream> stream (zip->createStreamForEntry (i));
+                                       return stream != nullptr ? stream->readEntireStreamAsString() : juce::String();
+                                   } });
+        }
+    }
+
+    std::stable_sort (found.begin(), found.end(), [] (const Found& a, const Found& b) { return a.depth < b.depth; });
+
+    CodeFacts facts;
+
+    for (const auto& file : found)
+    {
+        if (const auto read = readBuildFile (file.name, file.read()); read.type != 0)
+        {
+            facts.type = (BuildType) read.type;
+            facts.name = read.name;
+            break;
+        }
+    }
+
+    if (facts.name.isEmpty())
+        facts.name = cleanName (code.getFileNameWithoutExtension());
+
+    return facts;
+}
+
+bool ChatPanel::showsCodeNiche() const
+{
+    // On the start: signed in, nothing said yet and no plugin open.
+    return account.signedIn && showingIntro && ! typeLocked && pluginName.isEmpty();
+}
+
+bool ChatPanel::overCodeNiche (const juce::StringArray& files, int x, int y) const
+{
+    if (! showsCodeNiche() || codeNiche.isEmpty() || ! codeNiche.contains (x, y))
+        return false;
+
+    for (const auto& path : files)
+        if (const juce::File file (path); file.isDirectory() || file.hasFileExtension ("zip"))
+            return true;
+
+    return false;
+}
+
+void ChatPanel::chooseCodeFolder()
+{
+    chooser = std::make_unique<juce::FileChooser> ("Choose the folder of a plugin's full code", juce::File(), juce::String());
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [safeThis = juce::Component::SafePointer<ChatPanel> (this)] (const juce::FileChooser& fc)
+                          {
+                              if (safeThis != nullptr && fc.getResult() != juce::File())
+                                  safeThis->bringPluginCode (fc.getResult());
+                          });
+}
+
+void ChatPanel::bringPluginCode (const juce::File& code)
+{
+    if (! account.signedIn || ! StellaAi::canAttach (code))
+        return;
+
+    addAttachment (code);
+
+    if (! attachments.contains (code))
+        return;   // (the request already has all the files it can take)
+
+    const auto facts = readCodeFacts (code);
+
+    // Its type, as its own build files say it (the user can still change it beside Send).
+    if (! typeLocked && facts.type != BuildType::none)
+        setBuildType (facts.type, false);
+
+    // The request, written for the user to send as it is or change.
+    const auto name = facts.name.isNotEmpty() ? facts.name : code.getFileNameWithoutExtension();
+
+    if (input.getText().trim().isEmpty())
+        input.setText ("Rebuild " + name + " here from its full code (attached): keep its sound and every parameter "
+                       "as they are, and give it a new panel I can design.",
+                       true);
+
+    input.grabKeyboardFocus();
+    input.moveCaretToEnd();
+    updateSendButton();
+
+    if (! typeLocked && getBuildType() == BuildType::none)
+        askForType();   // its build files don't say: the user chooses
+}
+
+void ChatPanel::paintCodeNiche (juce::Graphics& g)
+{
+    if (codeNiche.isEmpty())
+        return;
+
+    const auto box = codeNiche.toFloat().reduced (1.0f);
+    const bool hot = dragOverNiche;
+
+    g.setColour (hot ? Theme::accent.withAlpha (0.14f) : Theme::text.withAlpha (0.03f));
+    g.fillRoundedRectangle (box, 10.0f);
+
+    juce::Path outline;
+    outline.addRoundedRectangle (box, 10.0f);
+
+    if (hot)
+    {
+        g.setColour (Theme::accent);
+        g.strokePath (outline, juce::PathStrokeType (2.0f));
+    }
+    else
+    {
+        const float dashes[] = { 6.0f, 5.0f };
+        juce::Path dashed;
+        juce::PathStrokeType (1.3f).createDashedStroke (dashed, outline, dashes, 2);
+        g.setColour (Theme::muted.withAlpha (0.8f));
+        g.fillPath (dashed);
+    }
+
+    auto inner = codeNiche.reduced (18, 14);
+
+    // A folder.
+    {
+        const auto icon = inner.removeFromLeft (40).toFloat().withSizeKeepingCentre (36.0f, 28.0f);
+        juce::Path folder;
+        folder.startNewSubPath (icon.getX(), icon.getY() + 4.0f);
+        folder.lineTo (icon.getX() + 12.0f, icon.getY() + 4.0f);
+        folder.lineTo (icon.getX() + 15.0f, icon.getY() + 8.0f);
+        folder.lineTo (icon.getRight(), icon.getY() + 8.0f);
+        folder.lineTo (icon.getRight(), icon.getBottom());
+        folder.lineTo (icon.getX(), icon.getBottom());
+        folder.closeSubPath();
+        g.setColour (hot ? Theme::accent : pillYellow.withAlpha (0.85f));
+        g.strokePath (folder, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setFont (Theme::font (11.0f, true));
+        g.drawText ("</>", icon.withTrimmedTop (8.0f), juce::Justification::centred, false);
+    }
+
+    inner.removeFromLeft (14);
+
+    // The words: beside the button, or above it when it's under them.
+    auto words = inner;
+
+    if (codeFolderButton.getX() > words.getX() + 200)
+        words.setRight (codeFolderButton.getX() - 16);
+    else
+        words.setBottom (codeFolderButton.getY() - 6);
+
+    g.setColour (Theme::text);
+    g.setFont (Theme::font (15.0f, true));
+    g.drawText (hot ? juce::String ("Drop to bring this plugin's code") : juce::String ("Bring a plugin's full code"),
+                words.removeFromTop (22), juce::Justification::centredLeft, true);
+
+    g.setColour (Theme::muted);
+    g.setFont (Theme::font (13.0f));
+    g.drawFittedText ("Drop its folder or a zip here: a plugin made with Claude, ChatGPT or another AI, or one from GitHub. "
+                      "Fanan AI rebuilds it with its own sound and parameters, on a panel you design.",
+                      words, juce::Justification::topLeft, 3, 1.0f);
+}
+
 void ChatPanel::addAttachment (const juce::File& file)
 {
     if (! StellaAi::canAttach (file) || attachments.contains (file) || attachments.size() >= StellaAi::maxFilesAtOnce)
@@ -489,19 +908,55 @@ bool ChatPanel::isInterestedInFileDrag (const juce::StringArray& files)
     return false;
 }
 
-void ChatPanel::filesDropped (const juce::StringArray& files, int, int)
+void ChatPanel::filesDropped (const juce::StringArray& files, int x, int y)
 {
-    dragOver = false;
+    const bool onNiche = overCodeNiche (files, x, y);
+    dragOver = dragOverNiche = false;
+    bool brought = false;
+
+    // A plugin's files and folders dragged together (what's inside its folder, not the folder):
+    // the folder they all lie in is the plugin's code.
+    if (onNiche && files.size() > 1)
+    {
+        const auto parent = juce::File (files[0]).getParentDirectory();
+        bool together = parent.isDirectory(), hasCode = false;
+
+        for (const auto& path : files)
+        {
+            const juce::File file (path);
+            together = together && file.getParentDirectory() == parent;
+            hasCode = hasCode || isBuildFile (file.getFileName()) || file.isDirectory();
+        }
+
+        if (together && hasCode && StellaAi::canAttach (parent))
+        {
+            bringPluginCode (parent);
+            repaint();
+            return;
+        }
+    }
 
     for (const auto& path : files)
-        addAttachment (juce::File (path));
+    {
+        const juce::File file (path);
+
+        if (onNiche && ! brought && (file.isDirectory() || file.hasFileExtension ("zip")))
+        {
+            bringPluginCode (file);
+            brought = true;
+        }
+        else
+        {
+            addAttachment (file);
+        }
+    }
 
     repaint();
 }
 
 void ChatPanel::paintOverChildren (juce::Graphics& g)
 {
-    if (! dragOver || inputBox.isEmpty())
+    if (! dragOver || dragOverNiche || inputBox.isEmpty())
         return;
 
     g.setColour (Theme::panel.withAlpha (0.85f));
@@ -513,17 +968,30 @@ void ChatPanel::paintOverChildren (juce::Graphics& g)
     g.drawText ("Drop to attach", inputBox, juce::Justification::centred, false);
 }
 
-void ChatPanel::fileDragMove (const juce::StringArray&, int, int)
+void ChatPanel::fileDragMove (const juce::StringArray& files, int x, int y)
 {
-    if (! dragOver)
+    const auto onNiche = overCodeNiche (files, x, y);
+
+    if (! dragOver || onNiche != dragOverNiche)
     {
         dragOver = true;
+        dragOverNiche = onNiche;
         repaint();
     }
 }
 
-void ChatPanel::fileDragEnter (const juce::StringArray&, int, int)    { dragOver = true; repaint(); }
-void ChatPanel::fileDragExit (const juce::StringArray&)               { dragOver = false; repaint(); }
+void ChatPanel::fileDragEnter (const juce::StringArray& files, int x, int y)
+{
+    dragOver = true;
+    dragOverNiche = overCodeNiche (files, x, y);
+    repaint();
+}
+
+void ChatPanel::fileDragExit (const juce::StringArray&)
+{
+    dragOver = dragOverNiche = false;
+    repaint();
+}
 
 void ChatPanel::setAccount (const Account& newAccount)
 {
@@ -710,6 +1178,9 @@ void ChatPanel::setBuildType (BuildType type, bool locked)
 
     if (locked || type != BuildType::none)
         typeHint.setVisible (false);
+
+    if (getWidth() > 0)
+        resized();   // the code niche shows only while no plugin is open
 }
 
 ChatPanel::BuildType ChatPanel::getBuildType() const noexcept
@@ -1077,8 +1548,9 @@ void ChatPanel::paint (juce::Graphics& g)
     }
 
     paintPluginInfo (g);
+    paintCodeNiche (g);
 
-    if (dragOver && ! inputBox.isEmpty())
+    if (dragOver && ! dragOverNiche && ! inputBox.isEmpty())
     {
         // Files dragged over the chat: the request box says where they go.
         g.setColour (Theme::accent.withAlpha (0.16f));
@@ -1249,6 +1721,7 @@ void ChatPanel::resized()
 
     bodyArea = area;
     planBarArea = {};
+    codeNiche = {};
 
     if (! account.signedIn)
     {
@@ -1258,6 +1731,7 @@ void ChatPanel::resized()
 
         // Under "Sign in to start using Sonify AI": a plugin can still be started or opened.
         placeStarts (bodyArea.getCentreY() + 28);
+        codeFolderButton.setVisible (false);
     }
 
     if (account.signedIn)
@@ -1360,15 +1834,33 @@ void ChatPanel::resized()
 
         if (showingIntro)
         {
-            const auto guide = juce::jmin (room, introHeight (conversation.getWidth()));
+            // Under New plugin and Open, the code niche: a plugin's full code to rebuild here.
+            const auto nicheWidth = juce::jmax (0, startsRight - startsLeft);
+            const bool side = nicheWidth >= 560;   // its button beside its words, or under them
+            const auto nicheHeight = side ? 96 : 140;
+            constexpr int nicheGap = 14;
+            const bool niche = showsCodeNiche() && room - nicheHeight - nicheGap >= 140;
+
+            const auto guide = juce::jmin (room - (niche ? nicheHeight + nicheGap : 0), introHeight (conversation.getWidth()));
             transcript.setBounds (conversation.withHeight (guide));
-            placeStarts (conversation.getY() + guide + startsGap);
+            const auto startsY = conversation.getY() + guide + startsGap;
+            placeStarts (startsY);
+
+            if (niche)
+            {
+                codeNiche = { startsLeft, startsY + startsHeight + nicheGap, nicheWidth, nicheHeight };
+                auto inner = codeNiche.reduced (18, 14);
+                codeFolderButton.setBounds (side ? inner.removeFromRight (196).withSizeKeepingCentre (196, 32)
+                                                 : inner.removeFromBottom (32).removeFromRight (196));
+            }
         }
         else
         {
             transcript.setBounds (conversation.withHeight (room));
             placeStarts (conversation.getY() + room + startsGap);
         }
+
+        codeFolderButton.setVisible (! codeNiche.isEmpty());
 
         // A warning or the plan bar appearing shrinks the conversation: keep its newest lines in
         // view (again once the editor has laid itself out at the new size).

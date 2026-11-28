@@ -28,7 +28,7 @@
 
     It grows and shrinks keeping its shape; a side panel (a preset manager's) opening makes it
     wider. A sampler whose blobs aren't on this computer says which under the panel. A protected
-    plugin's registration badge opens its Registration window.
+    plugin's Register button opens its Registration window, over the panel.
 */
 class SonifyPluginEditor final : public juce::AudioProcessorEditor,
                                  private juce::Timer
@@ -52,7 +52,8 @@ private:
     PluginCanvas canvas;
     PresetUi presetUi { *this, processor.presets };
     juce::Label libraryBar;
-    std::unique_ptr<juce::AlertWindow> registration;
+    class RegistrationPanel;
+    std::unique_ptr<juce::Component> registration;   // the Registration window, over the panel (open: not null)
 
     juce::Rectangle<int> shownWindow;  // the window's plugin pixels, as last fitted
     std::vector<float> shown;          // the values the canvas has

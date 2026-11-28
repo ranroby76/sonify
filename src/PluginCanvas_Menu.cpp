@@ -58,8 +58,7 @@ namespace
         preset manager, a programmed element's own text. */
     bool takesFont (const GuiWidget& w)
     {
-        return w.type != GuiWidget::Type::image && w.type != GuiWidget::Type::shape && w.type != GuiWidget::Type::keyboard
-            && w.type != GuiWidget::Type::registration;
+        return w.type != GuiWidget::Type::image && w.type != GuiWidget::Type::shape && w.type != GuiWidget::Type::keyboard;
     }
 
     /** Words of its own: a label's, a frame's title, the page tabs, the "Unregistered" badge. */
@@ -88,7 +87,7 @@ namespace
         (a label's or a title's words wear its Colour). */
     bool takesTextColour (const GuiWidget& w)
     {
-        return hasOwnCaption (w) || w.type == GuiWidget::Type::tabs || w.type == GuiWidget::Type::preset;
+        return hasOwnCaption (w) || w.type == GuiWidget::Type::tabs || w.type == GuiWidget::Type::preset || w.type == GuiWidget::Type::registration;
     }
 
     juce::String pictureChoice (const juce::String& name)
@@ -1024,6 +1023,9 @@ PluginCanvas::ElementMenu::ElementMenu (PluginCanvas& owner)
     badgeBox.onChange = [this] { applyPart(); showFor (widget); };
     badgeColour.setTooltip ("The badge's colour");
     badgeColour.onColourChange = [this] { applyPart(); };
+    registerFill.setTooltip ("The Register button's fill (see-through: the standard dark one)");
+    registerFill.setStandardColour (juce::Colour (PluginCanvas::standardRegistrationFill));
+    registerFill.onColourChange = [this] { apply(); };
 
     // A label's LED digits.
     ledSegmentsBox.addItemList ({ "Auto (7 for numbers, 16 with letters)", "7 segments (numbers)", "14 segments", "16 segments" }, 1);
@@ -1298,6 +1300,7 @@ PluginCanvas::ElementMenu::ElementMenu (PluginCanvas& owner)
     addRow (look, "Picture fit", pictureMode);
     addHeader (look, "Colour");
     addRow (look, "Colour", colour, nullptr, 1.0f, 22);
+    addRow (look, "Fill", registerFill, nullptr, 1.0f, 22);
     addRow (look, "White keys", whiteKeysSwatch, nullptr, 1.0f, 22);
     addRow (look, "Black keys", blackKeysSwatch, nullptr, 1.0f, 22);
     addHeader (look, "Corners");
@@ -1769,13 +1772,13 @@ void PluginCanvas::ElementMenu::showFor (int widgetIndex)
 
         label.setText (w.label, juce::dontSendNotification);
         setShown (label, hasCaption, isText ? "Text" : "Caption");
-        setShown (textIconButton, hasCaption && t != GuiWidget::Type::registration);
+        setShown (textIconButton, hasCaption);
         textIconButton.setButtonText (juce::String::fromUTF8 (t == GuiWidget::Type::label && PanelParts::labelDisplayOf (w) == "icon"
                                                                   ? "Choose its icon\xe2\x80\xa6" : "Icon\xe2\x80\xa6"));
 
         textSize.setText (w.fontSize > 0.0f ? juce::String (w.fontSize, 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") : juce::String(),
                           juce::dontSendNotification);
-        setShown (textSize, (isText && t != GuiWidget::Type::registration) || hasOwnCaption (w) || t == GuiWidget::Type::preset);   // the badge's words fit its height
+        setShown (textSize, isText || hasOwnCaption (w) || t == GuiWidget::Type::preset);
         textSize.setTooltip (hasOwnCaption (w) ? "Its caption's size in pixels (empty: the standard size). It's as big as you set it: "
                                                  "the control stays as it is, and the caption can reach past it (Text shift moves it)"
                                                : "Its words' size in pixels (empty: as standard)");
@@ -1811,6 +1814,21 @@ void PluginCanvas::ElementMenu::showFor (int widgetIndex)
         {
             const auto half = juce::jmax (1.0f, juce::jmin ((float) w.bounds.getWidth(), (float) w.bounds.getHeight()) * 0.5f);
             const auto rounding = w.rounding >= 0.0f ? w.rounding : juce::jmin (1.0f, 4.0f / half);
+            presetRounding.setValue (juce::roundToInt (rounding * 100.0f), juce::dontSendNotification);
+            setShown (presetRounding, true);
+        }
+
+        // The Register button: its fill and its corners (round ends unless set).
+        if (t == GuiWidget::Type::registration)
+        {
+            const auto fill = w.settings.find ("fill");
+            registerFill.setColourValue (fill != w.settings.end() && fill->second.toString().isNotEmpty()
+                                             ? PluginCanvas::registrationFill (w) : juce::Colours::transparentBlack,
+                                         juce::dontSendNotification);
+            setShown (registerFill, true);
+
+            const auto half = juce::jmax (1.0f, juce::jmin ((float) w.bounds.getWidth(), (float) w.bounds.getHeight()) * 0.5f);
+            const auto rounding = w.rounding >= 0.0f ? w.rounding : juce::jmin (1.0f, juce::jmin ((float) w.bounds.getHeight() * 0.5f, 14.0f) / half);
             presetRounding.setValue (juce::roundToInt (rounding * 100.0f), juce::dontSendNotification);
             setShown (presetRounding, true);
         }
@@ -1942,7 +1960,7 @@ void PluginCanvas::ElementMenu::showFor (int widgetIndex)
 
         colour.setColourValue (w.colour, juce::dontSendNotification);
         colour.setStandardColour (PluginCanvas::standardColour (w));
-        setShown (colour, takesColour (w) && t != GuiWidget::Type::shape, t == GuiWidget::Type::keyboard ? "Colour of the keys that are down" : "Colour");
+        setShown (colour, takesColour (w) && t != GuiWidget::Type::shape, t == GuiWidget::Type::keyboard ? "Colour of the keys that are down" : t == GuiWidget::Type::registration ? "Outline colour" : "Colour");
         setShown (windowButton, true);
         frameScaleToggle.setToggleState (PluginCanvas::scalesContents (w), juce::dontSendNotification);
         setShown (frameScaleToggle, t == GuiWidget::Type::group);
@@ -2460,6 +2478,55 @@ bool PluginCanvas::applyMaterialLook (const juce::String& name, int widgetIndex,
         paintMaterialPanel (name);
 
     return true;
+}
+
+bool PluginCanvas::applyMaterialLookToRole (const juce::String& name, int widgetIndex)
+{
+    const auto look = MaterialArchetypes::find (name);
+
+    if (! look.isObject() || ! juce::isPositiveAndBelow (widgetIndex, (int) layout.widgets.size()))
+        return false;
+
+    const auto role = MaterialArchetypes::roleOf (layout, layout.widgets[(size_t) widgetIndex]);
+
+    if (role.isEmpty())
+        return applyMaterialLook (name, widgetIndex);
+
+    MaterialArchetypes::applyToRole (layout, look, role);
+    edited();
+    repaintBackgrounds();
+    repaint();
+    return true;
+}
+
+int PluginCanvas::panelAt (juce::Point<float> plugin) const
+{
+    for (int i = (int) layout.widgets.size(); --i >= 0;)
+    {
+        const auto& w = layout.widgets[(size_t) i];
+
+        if (isShown (w) && MaterialArchetypes::isPanel (w) && w.bounds.toFloat().contains (intoWidget (w, plugin)))
+            return i;
+    }
+
+    return -1;
+}
+
+std::vector<juce::Rectangle<int>> PluginCanvas::panelsSharingRoleAt (juce::Point<float> plugin, int& panel, bool alone) const
+{
+    std::vector<juce::Rectangle<int>> others;
+    panel = panelAt (plugin);
+
+    if (panel < 0 || alone)
+        return others;
+
+    const auto role = MaterialArchetypes::roleOf (layout, layout.widgets[(size_t) panel]);
+
+    for (int i = 0; i < (int) layout.widgets.size(); ++i)
+        if (i != panel && isShown (layout.widgets[(size_t) i]) && MaterialArchetypes::roleOf (layout, layout.widgets[(size_t) i]) == role)
+            others.push_back (layout.widgets[(size_t) i].bounds);
+
+    return others;
 }
 
 void PluginCanvas::ElementMenu::showSurfaceRows()
@@ -3413,7 +3480,7 @@ void PluginCanvas::ElementMenu::apply()
     }
 
     if (w.type == GuiWidget::Type::label || w.type == GuiWidget::Type::group || w.type == GuiWidget::Type::tabs || hasOwnCaption (w)
-        || w.type == GuiWidget::Type::preset)
+        || w.type == GuiWidget::Type::preset || w.type == GuiWidget::Type::registration)
     {
         w.fontSize = juce::jlimit (0.0f, 200.0f, textSize.getText().getFloatValue());
     }
@@ -3452,6 +3519,15 @@ void PluginCanvas::ElementMenu::apply()
 
     if (w.type == GuiWidget::Type::preset)
         w.rounding = (float) juce::roundToInt (presetRounding.getValue()) / 100.0f;
+
+    // The Register button's fill and corners.
+    if (w.type == GuiWidget::Type::registration)
+    {
+        w.rounding = (float) juce::roundToInt (presetRounding.getValue()) / 100.0f;
+
+        if (registerFill.getColourValue().isTransparent()) w.settings.erase ("fill");
+        else                                               w.settings["fill"] = hexOf (registerFill.getColourValue());
+    }
 
     // A drop-down list's look and corners.
     if (w.type == GuiWidget::Type::custom && w.element == GuiLayout::builtInElementFor ("dropdown"))
@@ -3539,7 +3615,13 @@ void PluginCanvas::startFromLayout (const juce::String& layoutName, const juce::
     juce::String text;
     text << "Start this plugin's window again from the ready-made layout \"" << layoutName << "\" (design_templates, kind \"layout\"): "
          << "bind its controls to this plugin's own parameters, drop the ones it has no parameter for, add the ones it needs in the same "
-         << "groups and grid, resize the window to fit, and put it in place of the current design with set_layout.";
+         << "groups and grid, resize the window to fit, and put it in place of the current design with set_layout. "
+         << "Keep its panels (the rectangles with a \"role\": the background, the two side panels, the header, a niche behind each group), "
+         << "each with its role, moved and resized with what they hold, one niche for every group you keep or add.";
+
+    if (lookName.isEmpty())
+        text << " Leave it plain: its black panels and standard controls as they are, no materials or colours of your own. "
+             << "Its style comes after, from material looks.";
 
     if (lookName.isNotEmpty())
     {

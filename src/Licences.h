@@ -62,6 +62,11 @@ namespace Licences
         "" when it's done (the key file is written and the flag turns true), else why not. */
     juce::String registerSerial (const stella::licence::Soni& soni, const juce::String& serial);
 
+    /** Takes this computer's registration for the product away (its key file goes, and the flag
+        turns false), so it plays its demo again here, in Sonify and in every exported copy: how
+        its maker tests the Registration window again. True when it isn't registered now. */
+    bool unregister (const stella::licence::Soni& soni);
+
     /** The flag a protected product plays by: true while this computer is registered for it.
         Shared, and read on the audio thread. It knows what isRegistered or registerSerial last
         found for the product, so check the product with isRegistered first; it turns true the

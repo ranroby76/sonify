@@ -85,6 +85,8 @@ public:
         virtual ~Screen() = default;
         virtual void show (const juce::String& title) = 0;
         virtual void hide() = 0;
+        /** The window, made if it isn't yet (not shown): Plugin::getScreenWindow. */
+        virtual juce::DocumentWindow* window (const juce::String&, bool&, bool&) { return nullptr; }
     };
 
     using ScreenFactory = std::function<std::unique_ptr<Screen> (BuiltinPlugin&)>;
@@ -125,6 +127,7 @@ public:
     ScreenKind getScreenKind() const noexcept override                   { return getPanelName() != nullptr ? ScreenKind::native : ScreenKind::none; }
     bool showNativeScreen (const juce::String& title) override;
     void hideNativeScreen() override;
+    juce::DocumentWindow* getScreenWindow (const juce::String& title, bool& ownsContent, bool& fitsContent) override;
 
     /** Its panel's name (panel_<name>.json), or none: the Hub's generic controls. */
     virtual const char* getPanelName() const noexcept                    { return nullptr; }

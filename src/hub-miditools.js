@@ -348,12 +348,24 @@
     if (!device || !type || !Hub.screens) return;
 
     const existing = windows.get(key);
-    const outputs = type.sonify ? type.outputs.length : 0;
-    const height = 64 + 26 * type.params.length + (type.magenta ? 56 : 0) + (type.sonify ? 46 + (outputs ? 26 + 30 * outputs : 0) : 0)
-                 + (device.demo ? 64 : 0) + (type.id === "velocityCurve" ? 176 : 0);
-    const win = Hub.screens.panel(`midifx:${key}`, deviceTitle({ ...device, trackId }), 360, height);
+    const win = Hub.screens.panel(`midifx:${key}`, deviceTitle({ ...device, trackId }), 360, deviceHeight(device, type));
     if (existing && existing.win === win && !rebuild) return;
 
+    const view = deviceBody(trackId, fxId, device, type);
+    win.body.replaceChildren(view.body);
+    windows.set(key, { win, ...view, trackId, fxId, sonify: type.sonify ? sonifyKey(device) : "" });
+    showStatus(key);
+  }
+
+  /** The height a device's controls take (its window's, at 360 wide). */
+  function deviceHeight(device, type) {
+    const outputs = type.sonify ? type.outputs.length : 0;
+    return 64 + 26 * type.params.length + (type.magenta ? 56 : 0) + (type.sonify ? 46 + (outputs ? 26 + 30 * outputs : 0) : 0)
+         + (device.demo ? 64 : 0) + (type.id === "velocityCurve" ? 176 : 0);
+  }
+
+  /** A device's controls, for its window or its card in the FX chain: { body, controls, statusLine, graph }. */
+  function deviceBody(trackId, fxId, device, type) {
     const body = element("div", "midifx-window");
     const about = element("p", "midifx-about muted small", type.magenta ? (toolById(device.tool) || {}).description || type.description : type.description);
     body.appendChild(about);
@@ -401,11 +413,26 @@
     }
 
     if (type.sonify) sonifyParts(body, device, type, trackId, fxId);
-
-    win.body.replaceChildren(body);
-    windows.set(key, { win, controls, statusLine, trackId, fxId, graph, sonify: type.sonify ? sonifyKey(device) : "" });
-    showStatus(key);
+    return { body, controls, statusLine, graph };
   }
+
+  // The FX chain's cards (hub-fxchain.js): a device's controls on its card, kept up to date as its window's are.
+  const cards = new Map();        // "trackId:fxId" -> { body, controls, statusLine, graph, trackId, fxId, sonify }
+
+  /** A device's controls for its card in the FX chain (null: no such device), at width x height. */
+  function cardView(trackId, fxId) {
+    const device = devicesOf(trackId).find((d) => d.id === fxId);
+    const type = device && typeOf(device);
+    if (!device || !type) return null;
+    const view = { ...deviceBody(trackId, fxId, device, type), trackId, fxId, sonify: type.sonify ? sonifyKey(device) : "",
+                   width: 360, height: deviceHeight(device, type) };
+    cards.set(`${trackId}:${fxId}`, view);
+    showStatus(`${trackId}:${fxId}`, view);
+    return view;
+  }
+
+  /** The cards' controls let go of (the FX chain drew its row again, or closed). */
+  const dropCards = () => cards.clear();
 
   /** A Sonify device's window: its outputs (each mapped to what it moves), how it's doing, and
       the Plugins Creator Studio. */
@@ -479,8 +506,9 @@
     Hub.midiLink.pick((target) => Hub.send("deviceMap", { trackId, fxId, output: output.id, target }), output.name);
   }
 
-  function showStatus(key) {
-    const view = windows.get(key);
+  function showStatus(key, card = null) {
+    if (!card && cards.has(key)) showStatus(key, cards.get(key));
+    const view = card || windows.get(key);
     if (!view || !view.statusLine) return;
     const device = devicesOf(view.trackId).find((d) => d.id === view.fxId);
     const tool = device && installed.get(device.tool);
@@ -507,6 +535,14 @@
         if (device.params && device.params[param.id] !== undefined) control.set(device.params[param.id]);
       if (view.graph) view.graph.draw();
       showStatus(key);
+    }
+    for (const [key, view] of cards) {
+      const device = devicesOf(view.trackId).find((d) => d.id === view.fxId);
+      if (!device) continue;
+      for (const { param, control } of view.controls)
+        if (device.params && device.params[param.id] !== undefined) control.set(device.params[param.id]);
+      if (view.graph) view.graph.draw();
+      showStatus(key, view);
     }
   }
 
@@ -1539,7 +1575,7 @@
 
   Hub.commands.midiTools = () => openDialog();
 
-  Hub.midiFx = { stripMarkup, showStrip, setupStrip, panelMarkup, showPanel, setupPanel, addMenu, addDevice, openDevice,
+  Hub.midiFx = { stripMarkup, showStrip, setupStrip, panelMarkup, showPanel, setupPanel, addMenu, addDevice, openDevice, cardView, dropCards, shownName, setPower,
                  openDialog, runMagenta, chordIn, snapToKey, catalog: CATALOG, installed, paramControl, valueText, typeOf, mapOutput };
 
   // ---------------------------------------------------------------- Download All

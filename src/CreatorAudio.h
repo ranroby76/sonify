@@ -7,10 +7,12 @@
 
 #include "AudioEngine.h"
 #include "WasmPlugin.h"
+#include "stella_licence.h"
 
 #include <array>
 #include <atomic>
 #include <functional>
+#include <memory>
 
 //==============================================================================
 /**
@@ -101,6 +103,12 @@ public:
     /** Message thread only: the plugin is only ever replaced there. */
     WasmPlugin* getPlugin() const noexcept    { return plugin.get(); }
 
+    /** Message thread. A protected plugin plays its demo here as it does for a buyer: while
+        licensed (Licences::flagFor its product) is false, playSeconds of sound, then
+        silentSeconds of silence. Null: no demo (not protected). The cycle starts again only
+        when it's another product's flag. */
+    void setDemo (std::shared_ptr<std::atomic<bool>> licensed, double playSeconds, double silentSeconds);
+
     double getCurrentSampleRate() const noexcept  { return currentRate.load(); }
     int getCurrentBlockSize() const noexcept      { return currentBlockSize.load(); }
 
@@ -145,6 +153,10 @@ private:
     juce::SpinLock pluginLock;
     std::unique_ptr<WasmPlugin> plugin;
     std::array<WasmPlugin::MidiEvent, 512> pluginEvents {};
+
+    // The demo (setDemo), under the plugin's lock too: the audio thread only reads them while it holds it.
+    std::shared_ptr<std::atomic<bool>> demoLicensed;
+    stella::licence::DemoGate demoGate;
 
     std::atomic<double> currentRate { 48000.0 };
     std::atomic<int> currentBlockSize { 512 };

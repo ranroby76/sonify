@@ -60,6 +60,20 @@ namespace
         return names;
     }
 
+    /** A knob's body and its cap insert: those, and the see-through ones (after them, so the
+        others keep their numbers). */
+    const juce::StringArray& knobMaterials()
+    {
+        static const juce::StringArray names = []
+        {
+            auto all = materials();
+            all.addArray ({ "Glass", "Gel", "Frosted glass" });
+            return all;
+        }();
+
+        return names;
+    }
+
     /** The view and light rows every kind has. */
     void addView (std::vector<P>& list)
     {
@@ -79,8 +93,20 @@ namespace
     {
         std::vector<P> l;
         const auto& m = materials();
+        const auto& mg = knobMaterials();
         const juce::StringArray tops { "Flat", "Dome", "Dish" };
 
+        l.push_back (pick ("form", "Form", "Shape", { "Round", "Pointer", "Lobed", "Flat sides" }, 0,
+                           "Round; a pointer (a beak pointing at its value); lobed (a star or a clover to grip); or with flat sides (a hexagon, a triangle...)"));
+        l.push_back (num ("beakLength", "Beak length", "Shape", 20.0f, 300.0f, 1.0f, 130.0f, " %",
+                          "How far its tip reaches from the middle, of the knob's radius", "form=1"));
+        l.push_back (num ("beakWidth", "Beak tip width", "Shape", 4.0f, 60.0f, 1.0f, 20.0f, " %", "Of the knob's radius", "form=1"));
+        l.push_back (num ("beakDrop", "Beak slope", "Shape", 0.0f, 90.0f, 1.0f, 35.0f, " %", "How much lower its tip is than its top", "form=1"));
+        l.push_back (num ("lobes", "Lobes", "Shape", 3.0f, 8.0f, 1.0f, 5.0f, "", "", "form=2"));
+        l.push_back (num ("lobeDepth", "Lobe depth", "Shape", 4.0f, 40.0f, 1.0f, 18.0f, " %",
+                          "How deep the dips between them are, of its radius", "form=2"));
+        l.push_back (num ("sides", "Sides", "Shape", 3.0f, 12.0f, 1.0f, 6.0f, "", "", "form=3"));
+        l.push_back (num ("cornerRound", "Corners rounded", "Shape", 0.0f, 100.0f, 1.0f, 25.0f, " %", "", "form=3"));
         l.push_back (num ("diameter", "Diameter", "Shape", 20.0f, 96.0f, 1.0f, 66.0f, " %", "Of the canvas (the skirt goes past it)"));
         l.push_back (num ("height", "Height", "Shape", 5.0f, 200.0f, 1.0f, 30.0f, " %",
                           "Of its diameter: a flat disc to a tall cylinder (100: as tall as it's wide; up to 200). With Taper, a tall cone"));
@@ -98,13 +124,21 @@ namespace
         l.push_back (col ("skirtColour", "Skirt colour", "Skirt", 0xff1a1a1d, "", "skirt"));
         l.push_back (tick ("skirtLine", "Line on the skirt", "Skirt", false, "The pointer goes on over the skirt too", "skirt"));
 
-        l.push_back (pick ("grip", "Grip", "Grip", { "Smooth", "Flutes", "Knurled", "Ribs" }, 0, "Its side: smooth, fluted, knurled or ribbed"));
+        l.push_back (pick ("grip", "Grip", "Grip", { "Smooth", "Flutes", "Knurled", "Ribs" }, 0,
+                           "Its side: smooth, fluted, knurled or ribbed (a round knob's: the other forms are smooth)"));
         l.push_back (num ("gripCount", "How many", "Grip", 6.0f, 120.0f, 1.0f, 28.0f, "", "", "grip!=0"));
         l.push_back (num ("gripDepth", "Depth", "Grip", 0.0f, 12.0f, 0.5f, 3.0f, " %", "Of its radius", "grip!=0"));
 
+        l.push_back (tick ("bar", "Bar across its top", "Bar", false, "A raised bar to turn it by, along its pointer"));
+        l.push_back (num ("barWidth", "Bar width", "Bar", 10.0f, 70.0f, 1.0f, 30.0f, " %", "Of the top's diameter", "bar"));
+        l.push_back (num ("barLength", "Bar length", "Bar", 40.0f, 130.0f, 1.0f, 100.0f, " %", "Of the top's diameter (past 100: over its edge)", "bar"));
+        l.push_back (num ("barHeight", "Bar height", "Bar", 5.0f, 150.0f, 1.0f, 40.0f, " %", "Of the knob's radius", "bar"));
+        l.push_back (num ("barTaper", "Bar taper", "Bar", 0.0f, 80.0f, 1.0f, 30.0f, " %", "Its top narrower than its foot", "bar"));
+
         l.push_back (tick ("cap", "Cap insert", "Top cap", false, "A disc of another material set into its top"));
         l.push_back (num ("capDiameter", "Cap diameter", "Top cap", 20.0f, 95.0f, 1.0f, 72.0f, " %", "Of the top", "cap"));
-        l.push_back (pick ("capMaterial", "Cap material", "Top cap", m, 6, "", "cap"));
+        l.push_back (pick ("capMaterial", "Cap material", "Top cap", mg, 6,
+                           "Glass, Gel or Frosted glass: a lens, lit by the lamp inside when there's one", "cap"));
         l.push_back (col ("capColour", "Cap colour", "Top cap", 0xffc9ccd2, "", "cap"));
         l.push_back (tick ("capGroove", "Groove round it", "Top cap", true, "", "cap"));
 
@@ -119,9 +153,14 @@ namespace
         l.push_back (num ("pointerY", "Y position", "Pointer", -50.0f, 50.0f, 1.0f, 0.0f, " %",
                           "Moves the pointer nearer the knob's edge (up to +50) or its centre (down to -50), in % of the top's radius",
                           "pointer!=0"));
+        l.push_back (num ("pointerGlow", "Lit", "Pointer", 0.0f, 100.0f, 1.0f, 0.0f, " %",
+                          "The pointer is a light, in its colour: how bright (0: painted, not lit)", "pointer!=0"));
 
-        l.push_back (pick ("material", "Material", "Body", m, 0));
+        l.push_back (pick ("material", "Material", "Body", mg, 0,
+                           "Glass (clear, its colour a faint tint), Gel (see-through, deep in its colour) and Frosted glass (milky) are seen through: "
+                           "the panel under them, the hub inside, the lamp's light"));
         l.push_back (col ("colour", "Colour", "Body", 0xff202024));
+        l.push_back (tick ("hub", "Hub inside", "Body", true, "A metal hub seen inside a glass, gel or frosted body"));
 
         l.push_back (tick ("ring", "Light ring", "Light ring", false, "LEDs round it on the panel, lit up to its value"));
         l.push_back (col ("ringColour", "Light colour", "Light ring", 0xff2f8cff, "", "ring"));
@@ -129,6 +168,14 @@ namespace
         l.push_back (num ("ringWidth", "Ring width", "Light ring", 2.0f, 25.0f, 0.5f, 7.0f, " %", "Of the knob's radius", "ring"));
         l.push_back (num ("ringGap", "Gap", "Light ring", 0.0f, 30.0f, 0.5f, 5.0f, " %", "Between it and the knob", "ring"));
         l.push_back (pick ("ringFrom", "Lights from", "Light ring", { "Its start", "The middle" }, 0, "From the start of its turn, or both ways from the middle (pan, balance)", "ring"));
+
+        l.push_back (tick ("lamp", "Lamp inside", "Inner light", false,
+                           "A lamp in it: it glows through glass, gel, frosted glass and a glass cap, and spills on the panel round its foot"));
+        l.push_back (col ("lampColour", "Lamp colour", "Inner light", 0xffffb347, "", "lamp"));
+        l.push_back (num ("lampPower", "Brightness", "Inner light", 5.0f, 100.0f, 1.0f, 60.0f, " %", "", "lamp"));
+        l.push_back (pick ("lampWith", "Lit", "Inner light", { "Always", "As it's turned up" }, 0,
+                           "Always as bright, or brighter the further it's turned", "lamp"));
+        l.push_back (num ("lampSpill", "Spill on the panel", "Inner light", 0.0f, 100.0f, 1.0f, 50.0f, " %", "The glow round its foot", "lamp"));
 
         l.push_back (num ("turnFrom", "Turns from", "Movement", -180.0f, 0.0f, 1.0f, -150.0f, " deg", "Its first frame, from 12 o'clock"));
         l.push_back (num ("turnTo", "Turns to", "Movement", 0.0f, 180.0f, 1.0f, 150.0f, " deg", "Its last frame"));
@@ -165,6 +212,15 @@ namespace
         l.push_back (pick ("lightPlace", "Where", "Light", { "Top", "Middle", "Left" }, 0, "", "light=1"));
         l.push_back (col ("lightColour", "Light colour", "Light", 0xffffc21a, "", "light!=0"));
         l.push_back (num ("lightOff", "Off, it shows", "Light", 0.0f, 60.0f, 1.0f, 18.0f, " %", "How much of its colour shows while it's off", "light!=0"));
+        l.push_back (pick ("lens", "Lens", "Light", { "Flat", "Dome", "Jewel" }, 0,
+                           "What the lit part is made as (a Dot, or The whole cap): flat (printed on it, flush); a domed lens (a Dot: an LED standing out of "
+                           "the cap in its collar; The whole cap: the cap itself a lit lens, hot in its middle, dark at its rim); or a faceted jewel (an "
+                           "amp's pilot lamp)", "light!=0"));
+        l.push_back (num ("lensSize", "Dot size", "Light", 6.0f, 45.0f, 1.0f, 13.0f, " %", "The dot's (an LED's) radius, of the cap's", "light=1"));
+        l.push_back (num ("glow", "Glow round it", "Light", 0.0f, 100.0f, 1.0f, 0.0f, " %",
+                          "Lit, its light on the cap and on the panel round it (0: none)", "light!=0"));
+        l.push_back (pick ("lightWhen", "Lit while", "Light", { "It's on", "It's off" }, 0,
+                           "It's off: for a bypass switch, whose lamp shows the effect is working", "light!=0"));
 
         l.push_back (words ("label", "Label", "Label", "", "Words printed on its top"));
         l.push_back (col ("labelColour", "Label colour", "Label", 0xffeae6dc));
@@ -467,12 +523,14 @@ juce::StringArray Model3D::presetNames (Kind kind)
 {
     switch (kind)
     {
-        case Kind::button: return { "Black cap with a light", "Keycap with a label", "Round chrome", "Rubber pad", "Arcade (lit cap)", "Pill with a light bar" };
+        case Kind::button: return { "Black cap with a light", "Keycap with a label", "Round chrome", "Rubber pad", "Arcade (lit cap)", "Pill with a light bar",
+                                    "Push switch with an LED", "Lit key", "Jewel lamp" };
         case Kind::slider: return { "Console fader", "Black block", "Round cap" };
         case Kind::toggle: return { "Chrome lever", "Black ball lever", "Paddle on a plate" };
         case Kind::knob:
         default:           return { "Black skirted", "Spun aluminium", "Chrome cap on black", "Soft rubber", "Vintage bakelite",
-                                    "Gold fluted", "Knurled steel", "Blue light ring" };
+                                    "Gold fluted", "Knurled steel", "Blue light ring", "Cream pointer", "Black bar", "Five lobes",
+                                    "Clear glass", "Amber gel with a lamp", "Lit pointer" };
     }
 }
 
@@ -518,6 +576,34 @@ Model3D Model3D::preset (Kind kind, int index)
                     set ("ring", true); set ("ringColour", "#FF2F8CFF"); set ("ringSegments", 0); set ("top", 1); set ("topDepth", 10);
                     set ("diameter", 58); set ("grip", 1); set ("gripCount", 32); set ("gripDepth", 2);
                     break;
+                case 8:   // Cream pointer
+                    set ("form", 1); set ("diameter", 40); set ("height", 62); set ("taper", 10); set ("edge", 22);
+                    set ("beakLength", 180); set ("beakWidth", 22); set ("beakDrop", 35); set ("skirtDiameter", 150); set ("skirtHeight", 22);
+                    set ("material", 4); set ("colour", "#FFE9DFC6"); set ("skirtMaterial", 4); set ("skirtColour", "#FFE9DFC6");
+                    set ("pointerColour", "#FF1A1A1C"); set ("pointerLength", 90); set ("pointerWidth", 12);
+                    break;
+                case 9:   // Black bar
+                    set ("bar", true); set ("barWidth", 30); set ("barHeight", 45); set ("height", 22);
+                    set ("material", 4); set ("colour", "#FF141416"); set ("skirtMaterial", 4); set ("skirtColour", "#FF141416");
+                    set ("pointerLength", 80); set ("pointerWidth", 7);
+                    break;
+                case 10:  // Five lobes
+                    set ("form", 2); set ("lobes", 5); set ("lobeDepth", 18); set ("height", 34); set ("edge", 30); set ("skirt", false);
+                    set ("material", 1); set ("colour", "#FF18181B");
+                    break;
+                case 11:  // Clear glass
+                    set ("material", 14); set ("colour", "#FFE6F2F0"); set ("skirt", false); set ("height", 40); set ("edge", 30);
+                    set ("top", 1); set ("topDepth", 10);
+                    break;
+                case 12:  // Amber gel with a lamp
+                    set ("material", 15); set ("colour", "#FFFF9A1F"); set ("skirt", false); set ("height", 40); set ("edge", 30);
+                    set ("top", 1); set ("topDepth", 10); set ("pointerColour", "#FFFFFFFF");
+                    set ("lamp", true); set ("lampColour", "#FFFFB347"); set ("lampPower", 60);
+                    break;
+                case 13:  // Lit pointer
+                    set ("skirt", false); set ("material", 2); set ("colour", "#FF141416"); set ("height", 34);
+                    set ("pointerColour", "#FFFF7A1A"); set ("pointerGlow", 80); set ("pointerLength", 80);
+                    break;
                 case 0:
                 default:  // Black skirted
                     set ("grip", 1); set ("gripCount", 28); set ("gripDepth", 2.5);
@@ -547,6 +633,22 @@ Model3D Model3D::preset (Kind kind, int index)
                     break;
                 case 5:   // Pill with a light bar
                     set ("shape", 3); set ("depth", 36); set ("width", 80); set ("light", 2); set ("lightColour", "#FF3AF06A");
+                    break;
+                case 6:   // Push switch with an LED: a black push switch in a chrome bezel, a domed LED in its cap
+                    set ("shape", 0); set ("width", 62); set ("height", 26); set ("edge", 24); set ("top", 2); set ("topDepth", 5);
+                    set ("material", 1); set ("colour", "#FF1A1B1E"); set ("bezelMaterial", 7); set ("bezelColour", "#FFD8DBE0"); set ("bezelWidth", 7);
+                    set ("light", 1); set ("lightPlace", 1); set ("lens", 1); set ("lensSize", 26); set ("lightColour", "#FFFF3B30");
+                    set ("lightOff", 14); set ("glow", 35);
+                    break;
+                case 7:   // Lit key: a square key whose cap is a lit lens
+                    set ("shape", 1); set ("width", 64); set ("height", 24); set ("edge", 34); set ("top", 1); set ("topDepth", 6);
+                    set ("bezelMaterial", 2); set ("bezelColour", "#FF101113"); set ("bezelWidth", 7);
+                    set ("light", 4); set ("lens", 1); set ("lightColour", "#FFFFB02E"); set ("lightOff", 16); set ("glow", 30);
+                    break;
+                case 8:   // Jewel lamp: a faceted jewel in a chrome bezel (an amp's pilot lamp)
+                    set ("shape", 0); set ("width", 56); set ("height", 34); set ("edge", 40); set ("top", 1); set ("topDepth", 16); set ("travel", 0);
+                    set ("bezelMaterial", 7); set ("bezelColour", "#FFE2E5EA"); set ("bezelWidth", 11); set ("bezelHeight", 55);
+                    set ("light", 4); set ("lens", 2); set ("lightColour", "#FFE0261C"); set ("lightOff", 18); set ("glow", 40);
                     break;
                 case 0:
                 default:  // Black cap with a light

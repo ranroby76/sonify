@@ -21,8 +21,9 @@
 //  likes), nodes added (the canvas's right-click) and removed.  The Output
 //  is always there and goes into the channel's mixer strip.
 //
-//  PINS are stereo: one output (not on the Output), one main input (not on a
-//  VSTi or a Sidechain In), and on the Dyn EQ a second one, SC: its key.
+//  PINS are stereo: one output (not on the Output or a Sidechain Out), one
+//  main input (not on a VSTi or a Sidechain In), and on the Dyn EQ a second
+//  one, SC: its key.
 //
 //  LOOPS.  A cable that would close a loop is refused, unless the loop goes
 //  through a FEEDBACK node: what comes into a Feedback node goes out one
@@ -37,7 +38,12 @@
 //  tells the DAW.  (A Feedback node's loop, and a Sidechain In's key, are
 //  not compensated.)
 //
-//  Only the nodes the Output hears are played.
+//  SIDECHAIN.  A new graph also has a Sidechain In (bottom left) and a
+//  Sidechain Out (under the Output), wired to nothing.  What is wired into a
+//  Sidechain Out is the channel's sidechain send; a Sidechain In sums the
+//  sends of the channels switched on in it, each at its gain.
+//
+//  Only the nodes the Output or a Sidechain Out hears are played.
 //
 //  THREADS.  The message thread changes a graph (its nodes, its cables, a
 //  plugin in or out); the new order is worked out off the lock and put in
@@ -52,6 +58,9 @@ namespace zodiak::graph
     static constexpr int kMaxNodes = 40;
     static constexpr int kPinMain = 0, kPinSc = 1;
 
+    /** Where a new graph's Sidechain In and Out sit: the row under the line. */
+    static constexpr float kSideRowY = 400.0f;
+
     /** A cable: src's output into dst's input `pin`. */
     struct Wire
     {
@@ -59,12 +68,14 @@ namespace zodiak::graph
         bool operator== (const Wire& o) const noexcept   { return src == o.src && dst == o.dst && pin == o.pin; }
     };
 
-    /** The channels' sounds, for the Sidechain In nodes: this block's when that
-        channel has already played it, else the last block's. */
+    /** The channels' sidechain sends (what their Sidechain Out nodes take), for
+        the Sidechain In nodes: this block's when that channel has already played
+        it, else the last block's.  self: the channel playing (never heard). */
     struct Taps
     {
         std::array<const float*, kNumChannels> L {}, R {};
         std::array<int, kNumChannels> length {};
+        int self = -1;
     };
 
     //==========================================================================
@@ -113,7 +124,7 @@ namespace zodiak::graph
         /** Its loudest output since the window last looked. */
         float takePeak() noexcept                     { return peak.exchange (0.0f); }
 
-        ZBetel::StyleDucker* ducker() noexcept;        // the Dyn EQ's
+        const dsp::DynEq* dynEq() const noexcept;      // the Dyn EQ's sound (its meters)
 
     private:
         friend class Graph;
@@ -172,6 +183,9 @@ namespace zodiak::graph
         Node*       find (int uid) const noexcept;
         Node*       output() const noexcept;
         Node*       firstInstrument() const noexcept;
+
+        /** Something is wired into a Sidechain Out: the channel sends a sidechain. */
+        bool isSending() const noexcept;
         const std::vector<std::unique_ptr<Node>>& nodeList() const noexcept   { return nodes; }
         const std::vector<Wire>&                  wireList() const noexcept   { return wires; }
 
@@ -196,10 +210,14 @@ namespace zodiak::graph
         //======================================================================
         void noteOn() noexcept                        { notePending.store (true, std::memory_order_relaxed); }
 
-        /** Plays the graph for n samples into L / R (the Output's sound, after the tail delay). */
-        void render (int n, const juce::MidiBuffer& midi, const Transport& t, const Taps& taps, float* L, float* R) noexcept;
+        /** Plays the graph for n samples into L / R (the Output's sound, after the tail
+            delay) and sendL / sendR (what its Sidechain Out nodes take: the channel's
+            sidechain send). */
+        void render (int n, const juce::MidiBuffer& midi, const Transport& t, const Taps& taps,
+                     float* L, float* R, float* sendL, float* sendR) noexcept;
 
-        /** The channels the Sidechain In nodes read (bit n: channel n). */
+        /** The channels the Sidechain In nodes read (bit n: channel n; switched on, the
+            node played). */
         int keySources() const noexcept;
 
         void silence() noexcept;

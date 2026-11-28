@@ -265,6 +265,24 @@ void CreatorAudio::setPlugin (std::unique_ptr<WasmPlugin> newPlugin)
     // The old plugin goes here, on the message thread, never on the audio thread.
 }
 
+void CreatorAudio::setDemo (std::shared_ptr<std::atomic<bool>> licensed, double playSeconds, double silentSeconds)
+{
+    std::shared_ptr<std::atomic<bool>> old;
+
+    {
+        const juce::SpinLock::ScopedLockType lock (pluginLock);
+
+        if (licensed != demoLicensed)
+            demoGate.reset();   // another product (or none): its cycle starts with sound
+
+        demoGate.setTimes (playSeconds, silentSeconds);
+        old = std::move (demoLicensed);
+        demoLicensed = std::move (licensed);
+    }
+
+    // The old flag is let go here, on the message thread.
+}
+
 bool CreatorAudio::playChime()
 {
     if (! sonify.isAudioRunning())
@@ -333,6 +351,11 @@ void CreatorAudio::renderPreview (const juce::MidiBuffer& live, const float* inL
         plugin->setTransport (MadePlugins::transportOf (&song));   // the song's tempo and position: tempo sync
         plugin->process (inLeft, inRight != nullptr ? inRight : inLeft, outLeft, outRight, numSamples, pluginEvents.data(), numEvents);
         pluginPlayed = true;
+
+        // Protected and not registered on this computer: its demo, as a buyer hears it.
+        if (demoLicensed != nullptr)
+            demoGate.process (outLeft, outRight, numSamples, currentRate.load (std::memory_order_relaxed),
+                              demoLicensed->load (std::memory_order_relaxed));
     }
 
     if (on && ! pluginPlayed && testToneOn.load (std::memory_order_relaxed))

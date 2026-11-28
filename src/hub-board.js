@@ -14,8 +14,13 @@
 // Mix on the board: the song is mixed here instead of on the Console. Each track's dry sound comes
 // in (before its inserts); the Console's inserts, faders, sends, FX channels, buses and Main are
 // left out. The first time, the strips start where the Console's faders are.
-// Knobs: drag up or down (Shift for fine), the mouse wheel, the arrow keys; double-click puts one
-// back where it starts. MIDI Link's chips link to any knob, fader or button here.
+// Each strip's effects (Preamp, Filter, EQ, Dynamics, Dyn EQ, Sends) fold away under a header bar
+// with their name: a click on it opens or closes that effect on every strip (they stay level), and
+// the board keeps which are open. They start closed. Pan, Mute and Solo, the fader and the tape
+// always show.
+// Knobs: drag up or down (Shift for fine), the arrow keys (no mouse wheel: the wheel scrolls the
+// board); double-click puts one back where it starts. MIDI Link's chips link to any knob, fader or
+// button here.
 // The Mastering section (the last thing on Main, after its fader, whichever mixer mixes): a window
 // of its own over any studio (Mastering… on the board, Main's strip in the Console, Song >
 // Mastering Section), its knobs the board's ("board" events, strip "mastering"), its meters in the
@@ -253,11 +258,6 @@
     holder.addEventListener("pointerenter", () => { if (!drag) reading(true); });
     holder.addEventListener("pointerleave", () => { if (!drag) reading(false); });
     holder.addEventListener("dblclick", () => set(spec.default));
-    holder.addEventListener("wheel", (event) => {
-      event.preventDefault();
-      const step = choice ? 1 / Math.max(1, spec.max) : event.shiftKey ? 0.004 : 0.02;
-      setPosition(toPosition(spec, valueOf(stripId, spec)) + (event.deltaY < 0 ? step : -step));
-    }, { passive: false });
     holder.addEventListener("keydown", (event) => {
       const step = choice ? 1 / Math.max(1, spec.max) : event.shiftKey ? 0.004 : 0.02;
       const now = toPosition(spec, valueOf(stripId, spec));
@@ -455,6 +455,38 @@
     return holder;
   };
 
+  // ---------------------------------------------------------------- the strips' effects, folded
+  // Open ones, kept on this computer: every strip shows the same ones, so the strips stay level.
+  const OPEN_KEY = "sonify.board.openSections";
+  let openSections = new Set();
+  try { openSections = new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || "[]")); } catch (error) { openSections = new Set(); }
+
+  function toggleSection(key) {
+    if (openSections.has(key)) openSections.delete(key); else openSections.add(key);
+    try { localStorage.setItem(OPEN_KEY, JSON.stringify([...openSections])); } catch (error) { /* this run only */ }
+    const open = openSections.has(key);
+    for (const box of document.querySelectorAll(`#board-strips .bsec[data-section="${key}"]`)) {
+      box.classList.toggle("open", open);
+      box.querySelector(".bsec-head").setAttribute("aria-expanded", String(open));
+    }
+  }
+
+  /** An effect on a strip: its header bar (its name: a click opens or closes it on every strip) over its controls. */
+  function section(key, title, ...cells) {
+    const box = element("section", `bsec bsec-${key}${openSections.has(key) ? " open" : ""}`);
+    box.dataset.section = key;
+    const head = element("button", "bsec-head");
+    head.type = "button";
+    head.setAttribute("aria-expanded", String(openSections.has(key)));
+    head.title = `${title}: click to open or close it (on every strip)`;
+    head.append(element("span", "bsec-name", title), element("span", "bsec-arrow"));
+    head.addEventListener("click", () => toggleSection(key));
+    const body = element("div", "bsec-body");
+    body.append(...cells);
+    box.append(head, body);
+    return box;
+  }
+
   function strip(track) {
     const id = track.id;
     const s = (key) => specs.strip.get(key);
@@ -464,22 +496,25 @@
 
     const meter = ledMeter(id);
     holder.append(
-      cell("r-preamp", knob(id, s("trim")), knob(id, s("drive"))),
-      cell("r-filter", button(id, s("phase"), "\u00d8", "small"), knob(id, s("hpf"), "small"), button(id, s("eqOn"), "EQ", "small")),
-      cell("r-hf", knob(id, s("hf")), knob(id, s("hfFreq"), "freq")),
-      cell("r-hmf", knob(id, s("hmf")), knob(id, s("hmfFreq"), "freq")),
-      cell("r-lmf", knob(id, s("lmf")), knob(id, s("lmfFreq"), "freq")),
-      cell("r-lf", knob(id, s("lf")), knob(id, s("lfFreq"), "freq")),
-      cell("r-dyn1", knob(id, s("threshold")), knob(id, s("ratio"))),
-      cell("r-dyn2", knob(id, s("release")), knob(id, s("makeup"))),
-      cell("r-dyn3", button(id, s("compOn"), "Comp", "small amber"), button(id, s("fastAttack"), "Fast", "small amber"), reductionLights(id)),
-      cell("r-deq1", knob(id, s("deqFreq")), knob(id, s("deqQ"))),
-      cell("r-deq2", knob(id, s("deqThreshold")), knob(id, s("deqRange"))),
-      cell("r-deq3", knob(id, s("deq2Freq")), knob(id, s("deq2Q"))),
-      cell("r-deq4", knob(id, s("deq2Threshold")), knob(id, s("deq2Range"))),
-      cell("r-deq5", bellButtons(id, s("deqOn"), s("deq2On")), knob(id, s("deqRelease"), "small"), dipLights(id)),
-      cell("r-deq6", keySelect(id, s("deqKey"))),
-      cell("r-sends", knob(id, s("sendPlate")), knob(id, s("sendEcho"))),
+      section("preamp", "Preamp", cell("r-preamp", knob(id, s("trim")), knob(id, s("drive")))),
+      section("filter", "Filter", cell("r-filter", button(id, s("phase"), "\u00d8", "small"), knob(id, s("hpf"), "small"), button(id, s("eqOn"), "EQ", "small"))),
+      section("eq", "EQ",
+        cell("r-hf", knob(id, s("hf")), knob(id, s("hfFreq"), "freq")),
+        cell("r-hmf", knob(id, s("hmf")), knob(id, s("hmfFreq"), "freq")),
+        cell("r-lmf", knob(id, s("lmf")), knob(id, s("lmfFreq"), "freq")),
+        cell("r-lf", knob(id, s("lf")), knob(id, s("lfFreq"), "freq"))),
+      section("dyn", "Dynamics",
+        cell("r-dyn1", knob(id, s("threshold")), knob(id, s("ratio"))),
+        cell("r-dyn2", knob(id, s("release")), knob(id, s("makeup"))),
+        cell("r-dyn3", button(id, s("compOn"), "Comp", "small amber"), button(id, s("fastAttack"), "Fast", "small amber"), reductionLights(id))),
+      section("deq", "Dyn EQ",
+        cell("r-deq1", knob(id, s("deqFreq")), knob(id, s("deqQ"))),
+        cell("r-deq2", knob(id, s("deqThreshold")), knob(id, s("deqRange"))),
+        cell("r-deq3", knob(id, s("deq2Freq")), knob(id, s("deq2Q"))),
+        cell("r-deq4", knob(id, s("deq2Threshold")), knob(id, s("deq2Range"))),
+        cell("r-deq5", bellButtons(id, s("deqOn"), s("deq2On")), knob(id, s("deqRelease"), "small"), dipLights(id)),
+        cell("r-deq6", keySelect(id, s("deqKey")))),
+      section("sends", "Sends", cell("r-sends", knob(id, s("sendPlate")), knob(id, s("sendEcho")))),
       cell("r-pan", knob(id, s("pan"))),
       cell("r-buttons", button(id, s("mute"), "Mute", "mute"), button(id, s("solo"), "Solo", "solo")),
       cell("r-fader", fader(id, s("volume"), meter))

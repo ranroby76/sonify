@@ -818,6 +818,17 @@ private:
     void savePlaylist (const juce::File& file);
     void openPlaylist (const juce::File& file);
     void restoreTrackInfo (const juce::File& file, const LiveShow::TrackInfo& saved);   // a playlist's markers for a track
+
+    // The playlist's tabs: each track's FX (the effects channel's settings as it wants them, in its
+    // item's "fx"), through the one effects channel. The track in the player owns it (a track
+    // without FX of its own leaves it as it is); crossfading in, the next takes it where the one
+    // going out ends (the mixer swaps them in that very block).
+    void updateLiveFx();                     // the status timer: who owns the effects now, and what waits for a crossfade's end
+    std::array<float, LiveShow::numEffectParams> itemEffects (const juce::var& item);   // its FX (the effects as they are where it has none)
+    void setItemEffect (juce::var& item, int index, float value);   // one of its FX settings (its FX made from the effects first)
+    static juce::var sanitisedEffects (const juce::var& kept);       // FX read from a file: known settings, clamped
+    int liveFxItem = 0;                      // the item whose FX the effects channel has (0: none)
+    int liveFxQueued = 0;                    // the item whose FX waits for the one going out to end
     static juce::File libraryFolderFile();   // where the folder Browse chose is kept (AppData\Roaming\Fanan\Sonify)
     static juce::String keptLibraryFolder(); // that folder, the library's at every start ("": none chosen)
     static bool keepLibraryFolder (const juce::File& folder);
@@ -1169,6 +1180,20 @@ private:
     void creatorPluginAdded (const juce::File& folder, const juce::String& name, bool replaced);
     juce::Rectangle<int> creatorArea;   // the page's studio area (its pixels) while the studio shows
     bool creatorShown = false;
+
+    //==============================================================================
+    // The FX chain (MainFxChain.cpp): the studio's fifth bottom panel, the selected channel's
+    // MIDI FX and inserts in a row, each plugin's screen lent from its window to a native window
+    // over its card.
+    struct FxChain;
+    juce::WebBrowserComponent::Options withFxChainEvents (juce::WebBrowserComponent::Options options);
+    std::vector<int> fxChainSlots (int channel);
+    void pushFxChain (int channel);
+    void placeFxChain (const juce::var& event);
+    /** A plugin's screen lent to the FX chain, back in its window (before the window opens). */
+    void giveBackFxChainScreen (int channel, int slot);
+    void closeFxChain();
+    std::shared_ptr<FxChain> fxChain;
     juce::TimedCallback deviceTimer { [this] { updateDevices(); } };
     std::map<std::pair<juce::int64, juce::String>, float> deviceMoveValues;   // (device, control) -> its last move
     int deviceTryTrack = 0;             // where a device that plays nowhere yet goes

@@ -445,6 +445,17 @@ bool BuiltinPlugin::showNativeScreen (const juce::String& title)
     return true;
 }
 
+juce::DocumentWindow* BuiltinPlugin::getScreenWindow (const juce::String& title, bool& ownsContent, bool& fitsContent)
+{
+    if (getPanelName() == nullptr)
+        return nullptr;
+
+    if (screen == nullptr && screenFactory() != nullptr)
+        screen = screenFactory() (*this);
+
+    return screen != nullptr ? screen->window (title, ownsContent, fitsContent) : nullptr;
+}
+
 void BuiltinPlugin::hideNativeScreen()
 {
     if (screen != nullptr)

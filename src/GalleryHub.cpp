@@ -221,8 +221,9 @@ public:
         hint.setFont (Theme::font (12.5f));
         hint.setColour (juce::Label::textColourId, Theme::muted);
         hint.setText (page == Page::bodies ? "Drag one onto the window: its body (Undo brings the old one back). Right-click: more."
-                    : page == Page::materialLooks ? "Drag one onto a panel (a shape): its material; elsewhere: every panel's. Right-click: "
-                                                    "with its 3D controls, displays, fonts and painted panel too."
+                    : page == Page::materialLooks ? "Drag one onto the main background, a side panel, the header or a control niche: every panel of that part takes it "
+                                                    "(both side panels, all the niches). Alt: that panel alone. Right-click: the whole window, with its "
+                                                    "3D controls, displays, fonts and painted panel too."
                     : page == Page::layouts ? "Drag one onto the window (or right-click): Fanan AI lays the window out from it, with this "
                                               "plugin's own controls. Then give it a material look."
                                            : "Drag one onto the window: dropped on an element of its kind it wears it, elsewhere it's a new one. "
@@ -591,6 +592,7 @@ private:
                               && widgets[(size_t) selected].shapeKind() != "line";
 
             menu.addItem (1, "Put it on the selected panel", onShape);
+            menu.addItem (8, "Put it on every panel like the selected one (all the side panels, all the niches...)", onShape);
             menu.addItem (4, "Put it on every panel (the window's background, light and text colours too)");
             menu.addItem (5, "With its 3D controls too");
             menu.addItem (6, "With its 3D controls, displays and fonts too");
@@ -616,6 +618,8 @@ private:
                                 else if (result == 4)  safe->use (index, true);
                                 else if (result >= 5 && result <= 7 && safe->page == Page::materialLooks)
                                     safe->canvas.applyMaterialLook (name, -1, true, result >= 6, result == 7);
+                                else if (result == 8 && safe->page == Page::materialLooks)
+                                    safe->canvas.applyMaterialLookToRole (name, safe->canvas.selectedElement());
                                 else if (result == 2)  safe->items[(size_t) index].file.revealToUser();
                                 else if (result == 3 && safe->items[(size_t) index].file.deleteFile())
                                     safe->reload();

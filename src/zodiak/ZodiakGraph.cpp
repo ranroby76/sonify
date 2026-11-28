@@ -16,17 +16,14 @@ namespace zodiak::graph
             values[(size_t) p].store (p < n ? (byHand ? ps[p].add : ps[p].def) : 0.0f);
 
         dsp = dsp::make (type);
-        if (ducker() != nullptr)
-            for (int p = 0; p < n; ++p) set (p, byHand ? ps[p].add : ps[p].def);
         midi.ensureSize (4096);
     }
 
     Node::~Node() = default;
 
-    ZBetel::StyleDucker* Node::ducker() noexcept
+    const dsp::DynEq* Node::dynEq() const noexcept
     {
-        auto* d = type == ntDynEq ? dynamic_cast<dsp::DynEq*> (dsp.get()) : nullptr;
-        return d != nullptr ? &d->ducker : nullptr;
+        return type == ntDynEq ? dynamic_cast<const dsp::DynEq*> (dsp.get()) : nullptr;
     }
 
     void Node::prepare (double sampleRate, int maxBlock)
@@ -57,8 +54,6 @@ namespace zodiak::graph
             return p >= 0 && p < ps.size() ? ps[p] : nullptr;
         }
 
-        int bandOf (int p) noexcept    { return p / 8; }
-        int fieldOf (int p) noexcept   { return p % 8; }
     }
 
     int Node::numParams() const noexcept
@@ -97,22 +92,6 @@ namespace zodiak::graph
             return pp != nullptr ? pp->getValue() : 0.0f;
         }
         if (p < 0 || p >= numBuiltInParams (type)) return 0.0f;
-        if (type == ntDynEq)
-        {
-            auto* d = const_cast<Node*> (this)->ducker();
-            const int b = bandOf (p);
-            switch (fieldOf (p))
-            {
-                case 0: return d->isBandEnabled (b) ? 1.0f : 0.0f;
-                case 1: return d->getFreq (b);
-                case 2: return d->getQ (b);
-                case 3: return d->getDepthDb (b);
-                case 4: return d->getThresholdDb (b);
-                case 5: return d->getRatio (b);
-                case 6: return d->getAttackMs (b);
-                default: return d->getReleaseMs (b);
-            }
-        }
         return values[(size_t) p].load (std::memory_order_relaxed);
     }
 
@@ -129,22 +108,6 @@ namespace zodiak::graph
         if (info->kind == pkStepped || info->kind == pkMask) v = std::round (v);
         if (info->kind == pkToggle) v = v >= 0.5f ? 1.0f : 0.0f;
 
-        if (type == ntDynEq)
-        {
-            auto* d = ducker();
-            const int b = bandOf (p);
-            switch (fieldOf (p))
-            {
-                case 0: d->setBandEnabled (b, v >= 0.5f); break;
-                case 1: d->setFreq (b, v); break;
-                case 2: d->setQ (b, v); break;
-                case 3: d->setDepthDb (b, v); break;
-                case 4: d->setThresholdDb (b, v); break;
-                case 5: d->setRatio (b, v); break;
-                case 6: d->setAttackMs (b, v); break;
-                default: d->setReleaseMs (b, v); break;
-            }
-        }
         values[(size_t) p].store (v, std::memory_order_relaxed);
     }
 
@@ -313,6 +276,13 @@ namespace zodiak::graph
         return nullptr;
     }
 
+    bool Graph::isSending() const noexcept
+    {
+        for (auto& w : wires)
+            if (auto* d = find (w.dst); d != nullptr && d->type == ntScOut) return true;
+        return false;
+    }
+
     Node* Graph::firstInstrument() const noexcept
     {
         Node* best = nullptr;
@@ -356,6 +326,11 @@ namespace zodiak::graph
             x += 260.0f;
         }
         if (auto* o = output()) { o->pos = { x, 220.0f }; connect (prev, o->uid, kPinMain); }
+
+        // The sidechain's two ends, wired to nothing: a Sidechain In under the
+        // line's start, a Sidechain Out under the Output
+        addNode (ntKey, { 40.0f, kSideRowY }, false);
+        addNode (ntScOut, { x, kSideRowY }, false);
     }
 
     Node* Graph::addNode (int type, juce::Point<float> pos, bool byHand, int uid)
@@ -605,9 +580,11 @@ namespace zodiak::graph
         }
         if (out == nullptr) return p;
 
-        // What the Output hears (back along every cable)
+        // What the Output and the Sidechain Outs hear (back along every cable)
         std::set<int> live;
         std::vector<int> todo { out->uid };
+        for (auto& [u, nd] : byUid)
+            if (nd->type == ntScOut) todo.push_back (u);
         while (! todo.empty())
         {
             const int at = todo.back();
@@ -714,7 +691,8 @@ namespace zodiak::graph
         int mask = 0;
         for (auto& st : plan.steps)
             if (st.node->type == ntKey && st.node->on.load (std::memory_order_relaxed))
-                mask |= 1 << juce::jlimit (0, kNumChannels - 1, (int) std::lround (st.node->values[0].load (std::memory_order_relaxed)));
+                for (int c = 0; c < kNumChannels; ++c)
+                    if (st.node->values[(size_t) keyOnParam (c)].load (std::memory_order_relaxed) >= 0.5f) mask |= 1 << c;
         return mask;
     }
 
@@ -731,10 +709,13 @@ namespace zodiak::graph
         tail.ring.clear();
     }
 
-    void Graph::render (int n, const juce::MidiBuffer& midiIn, const Transport& t, const Taps& taps, float* L, float* R) noexcept
+    void Graph::render (int n, const juce::MidiBuffer& midiIn, const Transport& t, const Taps& taps,
+                        float* L, float* R, float* sendL, float* sendR) noexcept
     {
         std::fill_n (L, n, 0.0f);
         std::fill_n (R, n, 0.0f);
+        std::fill_n (sendL, n, 0.0f);
+        std::fill_n (sendR, n, 0.0f);
         const bool noteNow = notePending.exchange (false, std::memory_order_relaxed);
 
         std::array<float, kMaxNodeParams> v {};
@@ -764,13 +745,32 @@ namespace zodiak::graph
                 {
                     std::fill_n (oL, n, 0.0f);
                     std::fill_n (oR, n, 0.0f);
-                    const int srcCh = juce::jlimit (0, kNumChannels - 1, (int) std::lround (nd.values[0].load (std::memory_order_relaxed)));
-                    const int len = juce::jmin (n, taps.length[(size_t) srcCh]);
-                    if (on && len > 0 && taps.L[(size_t) srcCh] != nullptr)
+                    if (! on) break;
+                    // Every channel switched on (not this one), at its send gain;
+                    // the fader's bottom (-60 dB) is silence
+                    for (int c = 0; c < kNumChannels; ++c)
                     {
-                        const float g = std::pow (10.0f, nd.values[1].load (std::memory_order_relaxed) * 0.05f);
-                        juce::FloatVectorOperations::copyWithMultiply (oL, taps.L[(size_t) srcCh], g, len);
-                        juce::FloatVectorOperations::copyWithMultiply (oR, taps.R[(size_t) srcCh], g, len);
+                        if (c == taps.self || nd.values[(size_t) keyOnParam (c)].load (std::memory_order_relaxed) < 0.5f) continue;
+                        const float db = nd.values[(size_t) keyGainParam (c)].load (std::memory_order_relaxed);
+                        const int len = juce::jmin (n, taps.length[(size_t) c]);
+                        if (db <= -59.9f || len <= 0 || taps.L[(size_t) c] == nullptr) continue;
+                        const float g = std::pow (10.0f, db * 0.05f);
+                        juce::FloatVectorOperations::addWithMultiply (oL, taps.L[(size_t) c], g, len);
+                        juce::FloatVectorOperations::addWithMultiply (oR, taps.R[(size_t) c], g, len);
+                    }
+                    break;
+                }
+
+                case ntScOut:
+                {
+                    // Its input is the channel's sidechain send (and its box's meter)
+                    gather (st.feeds, nd, n);
+                    juce::FloatVectorOperations::copy (oL, nd.in.getReadPointer (0), n);
+                    juce::FloatVectorOperations::copy (oR, nd.in.getReadPointer (1), n);
+                    if (on)
+                    {
+                        juce::FloatVectorOperations::add (sendL, oL, n);
+                        juce::FloatVectorOperations::add (sendR, oR, n);
                     }
                     break;
                 }

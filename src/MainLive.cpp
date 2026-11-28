@@ -280,6 +280,31 @@ void MainComponent::handleLive (const juce::var& event)
         if (! std::isfinite (value))
             return;
 
+        // A playlist track's FX (its FX button's window): kept on its item, and heard at once while
+        // it owns the effects channel.
+        if (const auto itemId = static_cast<int> (event.getProperty ("item", 0)); target == "master" && itemId > 0)
+        {
+            const auto index = LiveShow::masterIndexOf (id);
+            auto* item = findPlaylistItem (itemId);
+
+            if (item == nullptr || ! LiveShow::isEffectParam (index))
+                return;
+
+            const bool had = item->getProperty ("fx", {}).isObject();
+            setItemEffect (*item, index, value);
+
+            if (itemId == liveFxItem)
+                show.settings.set (index, value);
+
+            keepLiveExtras();
+            markChanged();
+
+            if (! had)
+                pushLive();   // its FX button lights
+
+            return;
+        }
+
         if (target == "master")
         {
             if (const auto index = LiveShow::masterIndexOf (id); index >= 0)
@@ -488,10 +513,28 @@ void MainComponent::handleLive (const juce::var& event)
     {
         const auto name = event.getProperty ("effect", {}).toString();
 
+        // A playlist track's FX: on its item (and heard while it owns the effects).
+        const auto itemId = static_cast<int> (event.getProperty ("item", 0));
+        auto* item = findPlaylistItem (itemId);
+
+        if (itemId > 0 && item == nullptr)
+            return;
+
         for (const auto& effect : LiveShow::effectsChannel)
             if (name == effect.name)
                 for (int index = effect.first; index <= effect.last; ++index)
-                    show.settings.set (index, LiveShow::masterSpecs()[static_cast<size_t> (index)].defaultValue);
+                {
+                    const auto start = LiveShow::masterSpecs()[static_cast<size_t> (index)].defaultValue;
+
+                    if (item != nullptr)
+                        setItemEffect (*item, index, start);
+
+                    if (item == nullptr || itemId == liveFxItem)
+                        show.settings.set (index, start);
+                }
+
+        if (item != nullptr)
+            keepLiveExtras();
 
         markChanged();
         pushLive();
@@ -1229,6 +1272,141 @@ void MainComponent::applyItemToDeck (int d)
         deck.settings.set (LiveShow::deckSync, 0.0f);
 
     applyDeckTempo (d);
+}
+
+//==============================================================================
+// Each playlist track's FX: the effects channel's settings as that track wants them, through the
+// one effects channel.
+
+std::array<float, LiveShow::numEffectParams> MainComponent::itemEffects (const juce::var& item)
+{
+    const auto& specs = LiveShow::masterSpecs();
+    const auto& settings = engine.getLiveShow().settings;
+    const auto fx = item.getProperty ("fx", {});
+    std::array<float, LiveShow::numEffectParams> values {};
+
+    for (int i = 0; i < LiveShow::numEffectParams; ++i)
+    {
+        const auto index = LiveShow::firstEffectParam + i;
+        const auto& spec = specs[static_cast<size_t> (index)];
+        const auto kept = fx.getProperty (spec.id, {});
+        values[static_cast<size_t> (i)] = kept.isVoid() ? settings.get (index) : spec.clamp (static_cast<float> (static_cast<double> (kept)));
+    }
+
+    return values;
+}
+
+void MainComponent::setItemEffect (juce::var& item, int index, float value)
+{
+    auto* fields = item.getDynamicObject();
+
+    if (fields == nullptr || ! LiveShow::isEffectParam (index))
+        return;
+
+    // Its first: the effects as they are now, then this one changed.
+    if (! item.getProperty ("fx", {}).isObject())
+    {
+        juce::DynamicObject::Ptr fx (new juce::DynamicObject());
+        const auto values = itemEffects (item);
+
+        for (int i = 0; i < LiveShow::numEffectParams; ++i)
+            fx->setProperty (LiveShow::masterSpecs()[static_cast<size_t> (LiveShow::firstEffectParam + i)].id, values[static_cast<size_t> (i)]);
+
+        fields->setProperty ("fx", juce::var (fx.get()));
+    }
+
+    const auto& spec = LiveShow::masterSpecs()[static_cast<size_t> (index)];
+
+    if (auto* fx = item.getProperty ("fx", {}).getDynamicObject())
+        fx->setProperty (spec.id, spec.clamp (value));
+}
+
+juce::var MainComponent::sanitisedEffects (const juce::var& kept)
+{
+    if (! kept.isObject())
+        return {};
+
+    juce::DynamicObject::Ptr fx (new juce::DynamicObject());
+
+    for (int i = 0; i < LiveShow::numEffectParams; ++i)
+    {
+        const auto& spec = LiveShow::masterSpecs()[static_cast<size_t> (LiveShow::firstEffectParam + i)];
+        const auto value = kept.getProperty (spec.id, {});
+
+        if (value.isDouble() || value.isInt() || value.isInt64() || value.isBool())
+            if (const auto v = static_cast<double> (value); std::isfinite (v))
+                fx->setProperty (spec.id, spec.clamp (static_cast<float> (v)));
+    }
+
+    return fx->getProperties().isEmpty() ? juce::var() : juce::var (fx.get());
+}
+
+void MainComponent::updateLiveFx()
+{
+    auto& show = engine.getLiveShow();
+
+    if (liveMode == "dj")
+    {
+        if (liveFxQueued != 0)
+            show.cancelQueuedEffects();
+
+        liveFxItem = liveFxQueued = 0;
+        return;
+    }
+
+    const auto itemOn = [this] (int d) { return findPlaylistItem (deckItem[static_cast<size_t> (d)]) != nullptr ? deckItem[static_cast<size_t> (d)] : 0; };
+    const auto hasFx = [this] (int id) { const auto* item = findPlaylistItem (id); return item != nullptr && item->getProperty ("fx", {}).isObject(); };
+    const auto front = liveFrontDeck();
+    const bool bothPlay = show.decks[0].isPlaying() && show.decks[1].isPlaying();
+
+    // Crossfading: the one going out keeps the effects; the one coming in has its FX waiting for
+    // the other's end (taken in that block by the mixer).
+    if (bothPlay)
+    {
+        const auto going = 1 - front;
+        const auto coming = itemOn (front);
+
+        if (const auto out = itemOn (going); out != 0 && liveFxItem != out && liveFxItem != coming)
+            liveFxItem = out;
+
+        if (coming != 0 && coming != liveFxItem && hasFx (coming))
+        {
+            // Again each time: an edit while it waits goes along.
+            show.queueEffects (itemEffects (*findPlaylistItem (coming)), going);
+            liveFxQueued = coming;
+        }
+        else if (liveFxQueued != 0)
+        {
+            show.cancelQueuedEffects();
+            liveFxQueued = 0;
+        }
+
+        return;
+    }
+
+    // One plays, or none: the player's track owns them (its FX at once; one without leaves them).
+    const auto owner = itemOn (front);
+    const bool queuedTaken = liveFxQueued != 0 && liveFxQueued == owner && show.getQueuedEffectsDeck() < 0;
+
+    if (liveFxQueued != 0 && ! queuedTaken)
+        show.cancelQueuedEffects();
+
+    liveFxQueued = 0;
+
+    if (owner == liveFxItem && ! queuedTaken)
+        return;
+
+    liveFxItem = owner;
+
+    if (owner != 0 && hasFx (owner))
+    {
+        const auto values = itemEffects (*findPlaylistItem (owner));
+
+        for (int i = 0; i < LiveShow::numEffectParams; ++i)
+            show.settings.set (LiveShow::firstEffectParam + i, values[static_cast<size_t> (i)]);
+    }
+
+    liveStateDue = true;   // the page lights its FX button, and shows the effects as they are
 }
 
 void MainComponent::handlePlaylist (const juce::String& action, const juce::var& event)
@@ -2530,6 +2708,9 @@ void MainComponent::savePlaylist (const juce::File& file)
         for (const auto* field : { "path", "title", "sync", "key", "volume", "timing" })
             kept->setProperty (field, item.getProperty (field, {}));
 
+        if (const auto fx = item.getProperty ("fx", {}); fx.isObject())
+            kept->setProperty ("fx", fx);
+
         // Its track as it is now: its tempo, first beat and key, its hot cues' and loops' markers.
         if (const auto known = liveTracks().find (juce::File (item.getProperty ("path", {}).toString())))
             kept->setProperty ("track", known->toVar());
@@ -2609,6 +2790,9 @@ void MainComponent::openPlaylist (const juce::File& file)
         item->setProperty ("key", juce::jlimit (-12, 12, static_cast<int> (kept.getProperty ("key", 0))));
         item->setProperty ("volume", juce::jlimit (0.0, 1.0, static_cast<double> (kept.getProperty ("volume", 0.5))));
         item->setProperty ("timing", juce::jlimit (-60.0, 60.0, static_cast<double> (kept.getProperty ("timing", 0.0))));
+
+        if (const auto fx = sanitisedEffects (kept.getProperty ("fx", {})); fx.isObject())
+            item->setProperty ("fx", fx);
         livePlaylist.add (juce::var (item.get()));
 
         if (! track.existsAsFile())
@@ -3028,6 +3212,7 @@ void MainComponent::pushLive (const juce::String& note)
     state->setProperty ("playlist", playlistToVar());
     state->setProperty ("playlistAuto", livePlaylistAuto);
     state->setProperty ("playlistFile", lastPlaylistFile.getFileNameWithoutExtension());
+    state->setProperty ("fxItem", liveFxItem);   // the track whose FX the effects channel has
     state->setProperty ("note", note);
     state->setProperty ("canKeepKey", LiveShow::canKeepKey());
 
@@ -4325,6 +4510,10 @@ void MainComponent::loadSongDecks()
 
         livePlaylist.clear();
         livePlaylistNext = 1;
+
+        // The ids start again: no track owns the effects until the player says (they stay as they are).
+        liveFxItem = liveFxQueued = 0;
+        engine.getLiveShow().cancelQueuedEffects();
 
         if (const auto* items = extras.getProperty ("playlist", {}).getArray())
         {

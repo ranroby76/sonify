@@ -164,6 +164,10 @@ private:
 
     // Protection, and the Store's story.
     void refreshProtection();      // what's open, for the Protection tab
+    bool isProtectedNow() const;   // the open plugin (not a MIDI FX) is protected
+    bool addRegisterButton (GuiLayout& layout);   // a Register button, top right, if it has none (true: added)
+    void placeRegisterButton (bool on);           // protection turned on: the panel gets one; off: it goes
+    void refreshRegistration();    // the Register button in Play: the Registration window, and hidden once registered
     juce::String storeFacts() const;   // what Fanan AI writes a store story from
 
     // The Store's ad form: what's open here, as it posts it.

@@ -282,6 +282,17 @@ PluginCanvas::ExportBake PluginCanvas::bakeForExport (const juce::StringArray& p
                     look = &looks->lookFor (w);
                     room = Looks::overhang (*look, moving.getWidth(), moving.getHeight());
                     frames = juce::jmax (1, Looks::framesFor (*look, kind));
+
+                    // A slider's look keeps its shape, fitted and centred in the box: its track is
+                    // that, as Sonify drags it (most of the drawn length, across all of it).
+                    if (w.type == GuiWidget::Type::slider)
+                    {
+                        const auto docW = (float) juce::jmax (8, look->doc.canvasWidth), docH = (float) juce::jmax (8, look->doc.canvasHeight);
+                        const auto fit = juce::jmin ((float) moving.getWidth() / docW, (float) moving.getHeight() / docH);
+                        const auto along = juce::jmax (20.0f, (w.vertical ? docH : docW) * fit * 0.85f);
+                        const auto track = w.vertical ? juce::Rectangle<float> (docW * fit, along) : juce::Rectangle<float> (along, docH * fit);
+                        item.box = track.withCentre (moving.toFloat().getCentre()).getSmallestIntegerContainer();
+                    }
                 }
 
                 // Upright and solid: the look's own frames, shared by the controls like it.

@@ -2977,9 +2977,146 @@ void AudioEngine::setTrackInput (int trackId, int inputIndex)
 {
     if (auto* track = findTrack (trackId))
     {
-        track->input = juce::jmax (0, inputIndex);
+        track->input = inputIndex < 0 ? -1 : inputIndex;
+        track->moreInputs.clear();
         resolveInput (*track);
     }
+}
+
+bool AudioEngine::canHearTrack (int trackId, int sourceId) const
+{
+    const auto* track = findTrack (trackId);
+    const auto* source = findTrack (sourceId);
+
+    if (track == nullptr || source == nullptr || source == track || track->kind != Track::Kind::audio
+        || (source->kind != Track::Kind::instrument && source->kind != Track::Kind::audio))
+        return false;
+
+    // Does the source hear this track, itself or through the tracks it hears? Then it would go round.
+    std::vector<int> toVisit { sourceId }, visited;
+
+    while (! toVisit.empty())
+    {
+        const auto id = toVisit.back();
+        toVisit.pop_back();
+
+        if (id == trackId)
+            return false;
+
+        if (std::find (visited.begin(), visited.end(), id) != visited.end())
+            continue;
+
+        visited.push_back (id);
+
+        if (const auto* each = findTrack (id))
+            toVisit.insert (toVisit.end(), each->sourceTracks.begin(), each->sourceTracks.end());
+    }
+
+    return true;
+}
+
+void AudioEngine::setTrackSources (int trackId, const juce::StringArray& sources)
+{
+    auto* track = findTrack (trackId);
+
+    if (track == nullptr || track->kind != Track::Kind::audio)
+        return;
+
+    std::vector<int> chosenInputs, chosenTracks;
+
+    for (const auto& source : sources)
+    {
+        if (source.startsWith ("input:"))
+        {
+            if (const auto index = source.substring (6).getIntValue(); index >= 0 && source.length() > 6 && source.substring (6).containsOnly ("0123456789")
+                                                                       && std::find (chosenInputs.begin(), chosenInputs.end(), index) == chosenInputs.end())
+                chosenInputs.push_back (index);
+        }
+        else if (source.startsWith ("track:"))
+        {
+            const auto id = source.substring (6).getIntValue();
+
+            // Checked against the ones chosen so far too, so no two of them make a circle either.
+            if (std::find (chosenTracks.begin(), chosenTracks.end(), id) == chosenTracks.end() && canHearTrack (trackId, id))
+                chosenTracks.push_back (id);
+        }
+    }
+
+    track->input = chosenInputs.empty() ? -1 : chosenInputs.front();
+    track->moreInputs.assign (chosenInputs.size() > 1 ? chosenInputs.begin() + 1 : chosenInputs.end(), chosenInputs.end());
+    resolveInput (*track);
+
+    track->sourceTracks = chosenTracks;
+
+    // Made here, so the audio thread never allocates: its delay, and its copy of the list.
+    if (! chosenTracks.empty())
+        makeDelay (track->sourceDelay);
+
+    auto forAudio = chosenTracks;
+
+    {
+        const juce::SpinLock::ScopedLockType lock (graphLock);
+        std::swap (track->audioSourceTracks, forAudio);
+    }
+}
+
+juce::StringArray AudioEngine::getTrackSources (int trackId) const
+{
+    juce::StringArray list;
+
+    if (const auto* track = findTrack (trackId); track != nullptr && track->kind == Track::Kind::audio)
+    {
+        if (track->input >= 0)
+            list.add ("input:" + juce::String (track->input));
+
+        for (const auto index : track->moreInputs)
+            list.add ("input:" + juce::String (index));
+
+        for (const auto id : track->sourceTracks)
+            list.add ("track:" + juce::String (id));
+    }
+
+    return list;
+}
+
+// Audio thread, under the graph lock.
+void AudioEngine::gatherSources (Track& track, int numSamples) noexcept
+{
+    auto& sum = track.sourceSum;
+
+    if (numSamples <= 0 || sum.getNumChannels() < 2 || sum.getNumSamples() < numSamples)
+        return;
+
+    auto* left = sum.getWritePointer (0);
+    auto* right = sum.getWritePointer (1);
+    juce::FloatVectorOperations::clear (left, numSamples);
+    juce::FloatVectorOperations::clear (right, numSamples);
+
+    // Each source as it left its inserts and plugin delay compensation (before its fader), if it
+    // has played this block already (the render order puts it first; in a circle, it's silence).
+    for (const auto sourceId : track.audioSourceTracks)
+    {
+        const auto* source = findTrack (sourceId);
+
+        if (source == nullptr || source == &track || source->isMixChannel() || source->renderedInBlock != blockCount)
+            continue;
+
+        if (const auto samples = juce::jmin (numSamples, source->getBlockSamples()); samples > 0)
+        {
+            juce::FloatVectorOperations::add (left, source->getBlock (0), samples);
+            juce::FloatVectorOperations::add (right, source->getBlock (1), samples);
+        }
+    }
+
+    // A take lands earlier by everything the song is heard late by (recordCompensation); the
+    // tracks' sound is late by the tracks' part of that already, so it waits for the rest
+    // (the buses, FX channels and Main's inserts), and lands where it played.
+    if (auto* delay = track.sourceDelay.get())
+        delay->process (left, right, numSamples,
+                        tracksWaitSamples.load (std::memory_order_relaxed) + subsWaitSamples.load (std::memory_order_relaxed), blockCount);
+
+    track.sourceSamples = numSamples;
+    track.sourceReady = true;
 }
 
 void AudioEngine::setTrackMono (int trackId, bool mono)
@@ -3142,14 +3279,58 @@ void AudioEngine::resolveInput (Track& track) noexcept
     if (track.kind != Track::Kind::audio)
         return;
 
-    const auto valid = juce::isPositiveAndBelow (track.input, static_cast<int> (inputs.size()));
-    track.inputLeft.store (valid ? inputs[static_cast<size_t> (track.input)].left : -1);
-    track.inputRight.store (valid ? inputs[static_cast<size_t> (track.input)].right : -1);
+    // Every input it hears, each channel with its side: a stereo input's left and right; a mono
+    // input's one channel on both sides, or its several in turn on the left and the right.
+    std::array<int, Track::maxHeardChannels> codes {};
+    size_t count = 0;
 
-    // A mono input's other channels (each stored one up: 0 is none).
-    for (size_t i = 0; i < track.inputAlso.size(); ++i)
-        track.inputAlso[i].store (valid && i < inputs[static_cast<size_t> (track.input)].also.size()
-                                      ? inputs[static_cast<size_t> (track.input)].also[i] + 1 : 0);
+    const auto add = [&codes, &count] (int channel, int side)
+    {
+        if (channel >= 0 && count < codes.size())
+            codes[count++] = (channel + 1) * 4 + side;
+    };
+
+    int first = -1;
+
+    const auto addInput = [this, &add, &first] (int index)
+    {
+        if (! juce::isPositiveAndBelow (index, static_cast<int> (inputs.size())))
+            return;
+
+        const auto& songInput = inputs[static_cast<size_t> (index)];
+
+        if (first < 0)
+            first = songInput.left;
+
+        if (songInput.right >= 0)
+        {
+            add (songInput.left, Track::leftSide);
+            add (songInput.right, Track::rightSide);
+        }
+        else if (songInput.also.empty())
+        {
+            add (songInput.left, Track::bothSides);
+        }
+        else
+        {
+            add (songInput.left, Track::leftSide);
+
+            for (size_t i = 0; i < songInput.also.size(); ++i)
+                add (songInput.also[i], i % 2 == 0 ? Track::rightSide : Track::leftSide);
+        }
+    };
+
+    if (track.input >= 0)
+        addInput (track.input);
+
+    for (const auto index : track.moreInputs)
+        addInput (index);
+
+    // The end of the list first, so the audio thread never reads half of a longer one.
+    for (size_t i = codes.size(); i-- > 0;)
+        track.heardChannels[i].store (codes[i]);
+
+    track.inputLeft.store (first);
 }
 
 juce::StringArray AudioEngine::getInputChannelNames() const
@@ -3193,7 +3374,7 @@ void AudioEngine::beginAudioRecording()
 
     for (const auto& track : tracks)
     {
-        if (track->kind != Track::Kind::audio || ! track->recordArm.load() || track->inputLeft.load() < 0 || track->isFrozen())
+        if (track->kind != Track::Kind::audio || ! track->recordArm.load() || ! track->hearsAnySource() || track->isFrozen())
             continue;
 
         // Stereo on a stereo channel hearing two channels or more; one sound on a mono channel.
@@ -4869,7 +5050,7 @@ bool AudioEngine::orderTracks() noexcept
 
     for (const auto& track : tracks)
     {
-        anySidechain = anySidechain || ! track->midiSourceTracks.empty() || track->midiFx.followsAny();
+        anySidechain = anySidechain || ! track->midiSourceTracks.empty() || ! track->audioSourceTracks.empty() || track->midiFx.followsAny();
 
         for (const auto& send : track->audioSends)
             anySidechain = anySidechain || (send.sidechain && send.on);
@@ -4885,6 +5066,11 @@ bool AudioEngine::orderTracks() noexcept
 
             // Track i takes MIDI from track j: j plays first.
             for (const auto sourceId : tracks[i]->midiSourceTracks)
+                if (sourceId == tracks[j]->id)
+                    return true;
+
+            // Audio track i hears track j's sound (its Source list): j plays first.
+            for (const auto sourceId : tracks[i]->audioSourceTracks)
                 if (sourceId == tracks[j]->id)
                     return true;
 
@@ -6907,6 +7093,11 @@ void AudioEngine::renderBlock (const float* const* inputChannelData, int numInpu
 
                     const bool renderDry = freezeTap != nullptr && freezeTap->dry && track->id == freezeTap->trackId;
 
+                    // An audio track hearing other tracks (its Source list): their sound, played
+                    // already this block, live (a render plays the song alone, as with an input).
+                    if (toDevice && track->kind == Track::Kind::audio && ! track->audioSourceTracks.empty())
+                        gatherSources (*track, numSamples);
+
                     track->render (live, inputChannelData, numInputChannels, recordingNow,
                                    transport, heard, numSamples, (boardActive && ! sampled) || renderDry, sampled);
 
@@ -6935,6 +7126,9 @@ void AudioEngine::renderBlock (const float* const* inputChannelData, int numInpu
                     {
                         track->dropKeyBlock();
                     }
+
+                    // Its block is this one's now (audio tracks hearing it take it from here).
+                    track->renderedInBlock = blockCount;
 
                     // On the board: its dry sound through its strip's chain (the preamp, filters, EQ and
                     // compressor). Its dynamic EQ, fader and sends come once every strip's chain has run

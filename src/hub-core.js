@@ -380,7 +380,7 @@
 
     start() {
       if (backend) {
-        for (const id of ["status", "tracks", "library", "param", "song", "songFolder", "audioPeaks", "audioPeaksFine", "folderListing", "audioFileInfo", "pluginScreen", "screenMessages", "mixdown", "mixdownFolder", "webTabOpened", "webTabState", "webTabClosed", "webTabsRestore", "account", "fananContent", "contentProgress", "contentResult", "contentPreviewing", "pluginChoice", "pluginScan", "internetBlocked", "aiState", "aiRun", "voiceState", "remoteState", "settings", "audioSetup", "runCommand", "mastering", "sessionSetup", "sessionChords", "sessionPlayers", "stems", "midiLink", "selectTracks", "songChannel", "audioJob", "audioTempo", "audioAnalysis", "silenceAreas", "transients", "midiFxTypes", "midiFxAdded", "midiToolResult", "magentaRequest", "midiTools", "midiToolProgress", "midiToolInstalled", "songBlocks", "songBlockMade", "songBlocksBuilt", "songLive", "pluginParams", "takeClips", "takeWave", "songVideo", "videoExport", "deviceStudio", "deviceStudioMessage", "deviceAiState", "deviceLive", "board", "live", "creator", "sampling", "aiMix", "masteringOpen"])
+        for (const id of ["status", "tracks", "library", "param", "song", "songFolder", "audioPeaks", "audioPeaksFine", "folderListing", "audioFileInfo", "pluginScreen", "screenMessages", "mixdown", "mixdownFolder", "webTabOpened", "webTabState", "webTabClosed", "webTabsRestore", "account", "fananContent", "contentProgress", "contentResult", "contentPreviewing", "pluginChoice", "pluginScan", "internetBlocked", "aiState", "aiRun", "voiceState", "remoteState", "settings", "audioSetup", "runCommand", "mastering", "sessionSetup", "sessionChords", "sessionPlayers", "stems", "midiLink", "selectTracks", "songChannel", "audioJob", "audioTempo", "audioAnalysis", "silenceAreas", "transients", "midiFxTypes", "midiFxAdded", "midiToolResult", "magentaRequest", "midiTools", "midiToolProgress", "midiToolInstalled", "songBlocks", "songBlockMade", "songBlocksBuilt", "songLive", "pluginParams", "takeClips", "takeWave", "songVideo", "videoExport", "deviceStudio", "deviceStudioMessage", "deviceAiState", "deviceLive", "board", "live", "creator", "sampling", "aiMix", "masteringOpen", "fxChain"])
           backend.addEventListener(id, (data) => Hub.emit(id, data));
       }
 
@@ -590,11 +590,11 @@
 
   // ---------------------------------------------------------------- panels
   const PANELS = { toggleBrowser: "hide-browser", toggleEditor: "hide-editor",
-                   toggleConsole: "hide-console", toggleAudioEditor: "hide-audio-editor" };
+                   toggleConsole: "hide-console", toggleAudioEditor: "hide-audio-editor", toggleFxChain: "hide-fxchain" };
 
-  // Like Studio One, the Editor, the Audio Editor and the Console share the space at the bottom.
-  const SHARES_WITH = { toggleEditor: ["hide-console", "hide-audio-editor"], toggleConsole: ["hide-editor", "hide-audio-editor"],
-                        toggleAudioEditor: ["hide-editor", "hide-console"] };
+  // Like Studio One, the Editor, the Audio Editor, the Console and the FX chain share the space at the bottom.
+  const SHARES_WITH = { toggleEditor: ["hide-console", "hide-audio-editor", "hide-fxchain"], toggleConsole: ["hide-editor", "hide-audio-editor", "hide-fxchain"],
+                        toggleAudioEditor: ["hide-editor", "hide-console", "hide-fxchain"], toggleFxChain: ["hide-editor", "hide-console", "hide-audio-editor"] };
 
   for (const [command, bodyClass] of Object.entries(PANELS)) {
     Hub.commands[command] = () => {

@@ -118,6 +118,94 @@ namespace
     // Sonify Auto-Wah: a resonant band-pass that the playing (and an LFO) sweeps.
     namespace WahParam   { enum : uint32_t { sensitivity = 1, frequency, resonance, rate, lfoDepth, mix }; }
 
+    /** The wah: the playing's level (and the LFO) rocks a narrow, ringing band-pass from Frequency up
+        about two and a half octaves, as a foot rocks a wah pedal. What makes it a wah and not a filter:
+        - the sweep is musical: it follows the level in dB (Sensitivity sets where it starts to open:
+          -30 dB at 50 %, -50 dB at 100 %; 30 dB more opens it all the way), and the band moves by
+          octaves, not by Hz;
+        - the band is narrow (a Q of 2 to 16) and rings well above the rest of the sound (+10 to
+          +20 dB): the "quack", with a little of the sound below it kept for body. A soft clip
+          keeps that peak in hand;
+        - the sweep has its own glide, so the follower's ripple doesn't buzz in it. */
+    class EnvelopeWah
+    {
+    public:
+        void prepare (double rate) noexcept   { sampleRate = rate; reset(); }
+
+        void reset() noexcept
+        {
+            for (auto& s : state) s = {};
+            env = control = 0.0f;
+            phase = 0.0;
+        }
+
+        /** sensitivity, lfoDepth, resonance and mix 0..1; rateHz the LFO; baseHz the sweep's bottom. */
+        void process (float* left, float* right, int n, float sensitivity, float rateHz, float lfoDepth,
+                      float baseHz, float resonance, float mix) noexcept
+        {
+            const auto sr = static_cast<float> (sampleRate);
+            const float attack = std::exp (-1.0f / (0.004f * sr));
+            const float release = std::exp (-1.0f / (0.090f * sr));
+            const float glide = std::exp (-1.0f / (0.010f * sr));
+            const float opensAt = -10.0f - 40.0f * sensitivity;     // dB where the sweep starts
+            const float q = 2.0f + std::pow (juce::jlimit (0.0f, 1.0f, resonance), 1.3f) * 14.0f;
+            const float k = 1.0f / q;
+            const float peak = (1.0f + 0.6f * q) * k;       // the band-pass's tap peaks at 1/k
+            const float top = juce::jmin (0.45f * sr, 12000.0f);
+            const float dryAmount = std::cos (mix * juce::MathConstants<float>::halfPi);
+            const float wetAmount = std::sin (mix * juce::MathConstants<float>::halfPi);
+            const double step = rateHz / sampleRate;
+
+            for (int i = 0; i < n; ++i)
+            {
+                const float level = std::abs (0.5f * (left[i] + right[i]));
+                env = level + (level > env ? attack : release) * (env - level);
+
+                const float byLevel = sensitivity > 0.0f
+                                    ? juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (env, -120.0f) - opensAt) / 30.0f) : 0.0f;
+                const float byLfo = lfoDepth * 0.5f * (1.0f - std::cos (juce::MathConstants<float>::twoPi * static_cast<float> (phase)));
+                phase += step;
+                if (phase >= 1.0) phase -= 1.0;
+
+                const float target = 1.0f - (1.0f - byLevel) * (1.0f - byLfo);       // either one opens it
+                control = target + glide * (control - target);
+
+                const float fc = juce::jlimit (40.0f, top, baseHz * std::exp2 (octaves * control));
+                const float g = std::tan (juce::MathConstants<float>::pi * fc / sr);
+                const float a1 = 1.0f / (1.0f + g * (g + k));
+
+                left[i] = left[i] * dryAmount + soften (wah (state[0], left[i], g, k, a1, peak)) * wetAmount;
+                right[i] = right[i] * dryAmount + soften (wah (state[1], right[i], g, k, a1, peak)) * wetAmount;
+            }
+        }
+
+    private:
+        struct Svf { float s1 = 0.0f, s2 = 0.0f; };
+
+        /** The band (lifted by peak) and a little of what's under it (the body a pedal keeps). */
+        static float wah (Svf& s, float x, float g, float k, float a1, float peak) noexcept
+        {
+            const float hp = (x - (g + k) * s.s1 - s.s2) * a1;
+            const float bp = g * hp + s.s1;
+            s.s1 = g * hp + bp;
+            const float lp = g * bp + s.s2;
+            s.s2 = g * bp + lp;
+            return bp * peak + lp * 0.18f;
+        }
+
+        /** A tanh, near enough (and cheap): unity for small signals, rounding the quack's loudest peaks. */
+        static float soften (float x) noexcept
+        {
+            x = juce::jlimit (-4.5f, 4.5f, x / 1.5f);
+            return 1.5f * x * (27.0f + x * x) / (27.0f + 9.0f * x * x);
+        }
+
+        static constexpr float octaves = 2.6f;
+        double sampleRate = 48000.0, phase = 0.0;
+        Svf state[2];
+        float env = 0.0f, control = 0.0f;
+    };
+
     class AutoWahPlugin final : public BuiltinPlugin
     {
     public:
@@ -144,10 +232,10 @@ namespace
         {
             wah.process (left, right, numSamples, percent (valueOf (WahParam::sensitivity)), static_cast<float> (valueOf (WahParam::rate)),
                          percent (valueOf (WahParam::lfoDepth)), static_cast<float> (valueOf (WahParam::frequency)),
-                         percent (valueOf (WahParam::resonance)), percent (valueOf (WahParam::mix)), getSampleRate());
+                         percent (valueOf (WahParam::resonance)), percent (valueOf (WahParam::mix)));
         }
 
-        GrexFx::AutoWahFx wah;
+        EnvelopeWah wah;
     };
 
     //==============================================================================

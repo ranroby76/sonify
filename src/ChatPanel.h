@@ -29,7 +29,12 @@
     Below: until the user signs in, only "Sign in to start using Sonify AI". Once signed
     in, the conversation, the guide and the request box appear. New plugin and Open sit in
     one row as wide as the account row (from "Account" to the end of Buy credits): right
-    under the guide while the conversation is empty, then just above the request box. Beside Send, the Type
+    under the guide while the conversation is empty, then just above the request box. Under them,
+    while the conversation is empty and no plugin is open, the code niche: a plugin's full code
+    (its folder or a zip, made with another AI or taken from GitHub) dropped there, or chosen
+    with Choose a code folder, is attached, its type and name read from its build files
+    (CMakeLists.txt, a .jucer, iPlug2's config.h), and a request to rebuild it written in the
+    request box, to send or change. Beside Send, the Type
     selector: every plugin starts with its exact type, chosen there (Instrument, Effect,
     MIDI FX or Widget, the rare things), never guessed from the request; with a plugin open
     it shows that plugin's type, locked. Beside it, the Look picker: Auto (Fanan AI chooses
@@ -90,6 +95,7 @@ public:
     std::function<void (const juce::String& email)> onSignIn;   // the email typed, if any
     std::function<void()> onSignOut;
     std::function<void()> onNewPlugin;
+
     std::function<void()> onOpenPlugin;
     std::function<void()> onStop;      // Sonify AI is working: Send turns into Stop
 
@@ -102,7 +108,8 @@ public:
 
     void mouseEnter (const juce::MouseEvent&) override;
 
-    // Files dropped on the panel are attached to the next request.
+    // Files dropped on the panel are attached to the next request; a folder or zip dropped on
+    // the code niche is a plugin's full code (bringPluginCode).
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
     void fileDragEnter (const juce::StringArray& files, int x, int y) override;
@@ -157,6 +164,20 @@ private:
     void chooseFiles();
     void askForType();   // Send with no type chosen: the selector opens, the request waits
 
+    /** The code niche: a plugin's full code (a folder or a zip) attached, its type set from its
+        build files when they say it (and the type isn't locked), and a request to rebuild it
+        written in the request box when it's empty. */
+    void bringPluginCode (const juce::File& code);
+    void chooseCodeFolder();
+    bool showsCodeNiche() const;
+    bool overCodeNiche (const juce::StringArray& files, int x, int y) const;
+    void paintCodeNiche (juce::Graphics&);
+
+    /** What a plugin's own build files say about it: its type and product name (none and empty
+        when they don't say). */
+    struct CodeFacts { BuildType type = BuildType::none; juce::String name; };
+    static CodeFacts readCodeFacts (const juce::File& code);
+
     juce::TextEditor transcript, input;
     juce::TextButton retryButton { "Retry" };
     IconButton sendButton { IconButton::Icon::send }, attachButton { IconButton::Icon::attach };
@@ -172,6 +193,9 @@ private:
     bool dragOver = false;
     Pill accountPill { "Sign in" }, buyPill { "Buy credits" };
     juce::TextButton newPluginButton, openButton;
+    juce::TextButton codeFolderButton;   // in the code niche
+    juce::Rectangle<int> codeNiche;      // empty while it isn't shown
+    bool dragOverNiche = false;
     juce::TextEditor accountBox;
 
     Account account;

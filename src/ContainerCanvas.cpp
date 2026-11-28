@@ -528,31 +528,42 @@ namespace
 
         void show (const juce::String& title) override
         {
-            if (window == nullptr)
-                window = std::make_unique<ContainerWindow> (container);
+            if (containerWindow == nullptr)
+                containerWindow = std::make_unique<ContainerWindow> (container);
 
-            window->setName (title.isNotEmpty() ? title : container.getContainerName());
-            window->setVisible (true);
+            containerWindow->setName (title.isNotEmpty() ? title : container.getContainerName());
+            containerWindow->setVisible (true);
 
             // It belongs to Sonify's window: Sonify coming forward (a plugin's screen opened on
             // its page, a click in the Browser) never puts the rack behind it.
             if (auto* host = Containers::getHost())
-                ContainerCanvas::keepInFrontOf (*window, host->mainWindowHandle());
+                ContainerCanvas::keepInFrontOf (*containerWindow, host->mainWindowHandle());
 
-            window->toFront (true);
+            containerWindow->toFront (true);
         }
 
         void hide() override
         {
-            if (window != nullptr)
-                window->setVisible (false);
+            if (containerWindow != nullptr)
+                containerWindow->setVisible (false);
         }
 
-        bool isShowing() const override   { return window != nullptr && window->isVisible(); }
+        bool isShowing() const override   { return containerWindow != nullptr && containerWindow->isVisible(); }
+
+        juce::DocumentWindow* window (const juce::String& title, bool& ownsContent, bool& fitsContent) override
+        {
+            if (containerWindow == nullptr)
+                containerWindow = std::make_unique<ContainerWindow> (container);
+
+            containerWindow->setName (title.isNotEmpty() ? title : container.getContainerName());
+            ownsContent = true;
+            fitsContent = true;
+            return containerWindow.get();
+        }
 
     private:
         ContainerPlugin& container;
-        std::unique_ptr<ContainerWindow> window;
+        std::unique_ptr<ContainerWindow> containerWindow;
     };
 }
 

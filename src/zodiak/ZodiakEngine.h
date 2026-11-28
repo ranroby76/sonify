@@ -138,7 +138,7 @@ namespace zodiak
         //  REWIND takes its own clock back to bar 1.
         //======================================================================
         void play() noexcept                          { ownPlaying.store (true); }
-        void stop() noexcept                          { ownPlaying.store (false); }
+        void stop() noexcept                          { ownPlaying.store (false); rewindRequested.store (true); }   // and back to bar 1
         void rewind() noexcept                        { rewindRequested.store (true); }
 
         bool   isPlaying() const noexcept             { return shownPlaying.load (std::memory_order_relaxed); }
@@ -147,6 +147,24 @@ namespace zodiak
         double tempo() const noexcept                 { return shownBpm.load (std::memory_order_relaxed); }
         int    beatsPerBar() const noexcept           { return shownBeatsPerBar.load (std::memory_order_relaxed); }
         bool   followsDaw() const noexcept            { return masterParams[mpFollow].load (std::memory_order_relaxed) > 0.5f; }
+
+        // The CHORD keyboard (one finger, as an arranger's left hand): the key last pressed
+        // (0..11; -1: none, as written) moves the roll notes from its LOWEST KEY up (a real MIDI
+        // note) from the ROOT KEY to it, the nearest way (-5 .. +6), never under the lowest key (the
+        // octave above instead); a note under it (a keyswitch) and a drums channel's notes stay.
+        // The notes already sounding end as they began.
+        void   setChordKey (int pitchClass) noexcept  { chordKeyNow.store (pitchClass < 0 ? -1 : pitchClass % 12, std::memory_order_relaxed); }
+        int    chordKey() const noexcept              { return chordKeyNow.load (std::memory_order_relaxed); }
+        int    chordShift() const noexcept
+        {
+            const int key = chordKey();
+            if (key < 0) return 0;
+            const int root = juce::jlimit (0, 11, (int) std::lround (masterParams[mpRoot].load (std::memory_order_relaxed)));
+            const int d = ((key - root) % 12 + 12) % 12;
+            return d > 6 ? d - 12 : d;
+        }
+        int    chordLow() const noexcept              { return juce::jlimit (0, 103, (int) std::lround (masterParams[mpChordLow].load (std::memory_order_relaxed))); }
+        static constexpr int kChordSpan = 24;          // the keyboard shows two octaves from the lowest key
 
     private:
         struct Event { int frame; int note; int velocity; };
@@ -158,10 +176,11 @@ namespace zodiak
             juce::Optional<PositionInfo> getPosition() const override;
         };
 
-        void processSegment (float* outL, float* outR, int n, const juce::MidiBuffer& midi, int midiOffset, const Transport& t) noexcept;
-        int  sendNote (int ch, int note, int velocity) noexcept;
+        void processSegment (float* outL, float* outR, int n, const juce::MidiBuffer& midi, const juce::MidiBuffer& roll,
+                             int midiOffset, const Transport& t) noexcept;
+        int  sendNote (int ch, int note, int velocity, bool fromRoll) noexcept;
         int  liftVelocity (int velocity) const noexcept;
-        void hostedMidi (int ch, const juce::MidiMessage& m, int frame) noexcept;
+        void hostedMidi (int ch, const juce::MidiMessage& m, int frame, bool fromRoll = false) noexcept;
         void setMacroLocked (int ch, int dest, float norm) noexcept;
         float nodeNormLocked (int ch, int dest) noexcept;
         void silenceAll() noexcept;
@@ -173,15 +192,17 @@ namespace zodiak
         std::array<graph::Graph, kNumChannels> graphs;
         rack::Rack masterFx;
         seq::Sequencer sequencer;
-        juce::MidiBuffer playMidi;
+        juce::MidiBuffer playMidi, rollMidi;           // what came in; the patterns' notes
+        std::atomic<int> chordKeyNow { -1 };
         PlayHead playHead;
 
         // Audio-thread working state
-        std::array<std::array<int8_t, 128>, kNumChannels> sentNote {};
+        std::array<std::array<int8_t, 128>, kNumChannels> sentNote {}, sentRoll {};    // each held key: the note it sent
         std::array<float, kNumChannels> gainL {}, gainR {};
         std::array<bool, kNumChannels>  held {};
         std::array<int, kNumChannels>   lastLength {};
         std::array<juce::AudioBuffer<float>, kNumChannels> chOut;
+        std::array<juce::AudioBuffer<float>, kNumChannels> chSend;     // the sidechain sends
         std::array<juce::MidiBuffer, kNumChannels>         hostMidi;
         juce::AudioBuffer<float> mixBuf;
         float masterL = 1.0f, masterR = 1.0f;

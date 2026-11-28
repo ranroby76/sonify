@@ -1931,11 +1931,10 @@ bool PanelParts::hasText (const GuiWidget& w)
         case GuiWidget::Type::shape:
         case GuiWidget::Type::keyboard:
         case GuiWidget::Type::custom:
-        case GuiWidget::Type::registration:
             return false;
 
         default:
-            return true;
+            return true;   // the Register button's words too
     }
 }
 

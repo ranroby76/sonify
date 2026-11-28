@@ -2542,6 +2542,10 @@
     const size = $("track-size");
     size.value = view.size;
     size.addEventListener("change", () => {
+      // A size picked is every track's, as Studio One's: heights dragged before give way to it.
+      const own = Hub.state.tracks.filter((track) => track.height > 0);
+      for (const track of own) track.height = 0;
+      if (own.length) Hub.send("tracksSettings", { ids: own.map((track) => track.id), height: 0 });
       setTrackSize(size.value);
       size.blur();
       Hub.emit("viewChanged");

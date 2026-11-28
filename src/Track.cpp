@@ -153,6 +153,8 @@ void Track::prepare (double sampleRate, int maxBlockSize)
     trackSends.setSize (2, buffer.getNumSamples(), false, true, true);
     trackSends.clear();
     inputSum.setSize (2, buffer.getNumSamples(), false, true, true);
+    sourceSum.setSize (2, buffer.getNumSamples(), false, true, true);
+    sourceReady = false;
     busInput.setSize (2, juce::jmax (maxBlockSize * 2, minimumBufferSize), false, true, true);
     busInput.clear();
     liveMidi.ensureSize (16384);
@@ -240,6 +242,10 @@ void Track::render (const juce::MidiBuffer& liveNotes, const float* const* input
 {
     renderedSamples = juce::jmin (numSamples, buffer.getNumSamples());
 
+    // The tracks it hears, gathered by the engine for this block alone.
+    const bool tracksGathered = sourceReady;
+    sourceReady = false;
+
     if (renderedSamples <= 0)
         return;
 
@@ -325,59 +331,86 @@ void Track::render (const juce::MidiBuffer& liveNotes, const float* const* input
             return inputs != nullptr && juce::isPositiveAndBelow (index, numInputs) ? inputs[index] : nullptr;
         };
 
-        // The input's channels: its left (a mono input's first), then its right or a mono input's others.
-        std::array<const float*, maxInputChannels> heard {};
+        // Its inputs' channels, each with the side it plays on (resolved by the engine: a stereo
+        // input's left and right; a mono input's one channel on both, or its several in turn on
+        // the left and the right).
+        std::array<const float*, maxHeardChannels> heard {};
+        std::array<int, maxHeardChannels> sides {};
         int count = 0;
 
-        if (const auto* first = channel (inputLeft.load (std::memory_order_relaxed)); first != nullptr)
+        for (const auto& entry : heardChannels)
         {
-            heard[0] = first;
-            count = 1;
+            const auto code = entry.load (std::memory_order_relaxed);
 
-            if (const auto rightIndex = inputRight.load (std::memory_order_relaxed); rightIndex >= 0)
+            if (code <= 0)
+                break;
+
+            if (const auto* data = channel (code / 4 - 1); data != nullptr)
             {
-                if (const auto* second = channel (rightIndex); second != nullptr)
-                    heard[static_cast<size_t> (count++)] = second;
-            }
-            else
-            {
-                for (const auto& also : inputAlso)
-                    if (const auto* more = channel (also.load (std::memory_order_relaxed) - 1); more != nullptr && count < maxInputChannels)
-                        heard[static_cast<size_t> (count++)] = more;
+                heard[static_cast<size_t> (count)] = data;
+                sides[static_cast<size_t> (count)] = code % 4;
+                ++count;
             }
         }
 
-        // As the channel hears it: one channel alone on both sides; more, as a mono channel (all
-        // of them together, connected to both sides) or a stereo one (each side its own: the
-        // first, third... on the left, the second, fourth... on the right).
-        const float* inLeft = heard[0];
-        const float* inRight = heard[0];
+        // The tracks it hears, this block (stereo, each side its own).
+        const bool withTracks = tracksGathered && sourceSamples >= renderedSamples && sourceSum.getNumSamples() >= renderedSamples;
 
-        if (count > 1 && renderedSamples <= inputSum.getNumSamples())
+        // As the channel hears it: one channel alone on both sides; a stereo pair as it is; more,
+        // as a mono channel (all of them together, connected to both sides; a track's two sides
+        // at half each) or a stereo one (each on its side, a both-sides channel on both).
+        const float* inLeft = nullptr;
+        const float* inRight = nullptr;
+        const bool mono = monoMode.load (std::memory_order_relaxed);
+
+        if (! withTracks && count == 1)
         {
-            if (monoMode.load (std::memory_order_relaxed))
-            {
-                auto* sum = inputSum.getWritePointer (0);
-                juce::FloatVectorOperations::copy (sum, heard[0], renderedSamples);
+            inLeft = inRight = heard[0];
+        }
+        else if (! withTracks && count == 2 && ! mono && sides[0] == leftSide && sides[1] == rightSide)
+        {
+            inLeft = heard[0];
+            inRight = heard[1];
+        }
+        else if ((count > 0 || withTracks) && renderedSamples <= inputSum.getNumSamples())
+        {
+            auto* sumLeft = inputSum.getWritePointer (0);
+            auto* sumRight = inputSum.getWritePointer (1);
+            juce::FloatVectorOperations::clear (sumLeft, renderedSamples);
 
-                for (int i = 1; i < count; ++i)
-                    juce::FloatVectorOperations::add (sum, heard[static_cast<size_t> (i)], renderedSamples);
-
-                inLeft = inRight = sum;
-            }
-            else if (count == 2)
+            if (mono)
             {
-                inRight = heard[1];
+                for (int i = 0; i < count; ++i)
+                    juce::FloatVectorOperations::add (sumLeft, heard[static_cast<size_t> (i)], renderedSamples);
+
+                if (withTracks)
+                {
+                    juce::FloatVectorOperations::addWithMultiply (sumLeft, sourceSum.getReadPointer (0), 0.5f, renderedSamples);
+                    juce::FloatVectorOperations::addWithMultiply (sumLeft, sourceSum.getReadPointer (1), 0.5f, renderedSamples);
+                }
+
+                inLeft = inRight = sumLeft;
             }
             else
             {
-                auto* sumLeft = inputSum.getWritePointer (0);
-                auto* sumRight = inputSum.getWritePointer (1);
-                juce::FloatVectorOperations::copy (sumLeft, heard[0], renderedSamples);
-                juce::FloatVectorOperations::copy (sumRight, heard[1], renderedSamples);
+                juce::FloatVectorOperations::clear (sumRight, renderedSamples);
 
-                for (int i = 2; i < count; ++i)
-                    juce::FloatVectorOperations::add (i % 2 == 0 ? sumLeft : sumRight, heard[static_cast<size_t> (i)], renderedSamples);
+                for (int i = 0; i < count; ++i)
+                {
+                    const auto side = sides[static_cast<size_t> (i)];
+
+                    if (side != rightSide)
+                        juce::FloatVectorOperations::add (sumLeft, heard[static_cast<size_t> (i)], renderedSamples);
+
+                    if (side != leftSide)
+                        juce::FloatVectorOperations::add (sumRight, heard[static_cast<size_t> (i)], renderedSamples);
+                }
+
+                if (withTracks)
+                {
+                    juce::FloatVectorOperations::add (sumLeft, sourceSum.getReadPointer (0), renderedSamples);
+                    juce::FloatVectorOperations::add (sumRight, sourceSum.getReadPointer (1), renderedSamples);
+                }
 
                 inLeft = sumLeft;
                 inRight = sumRight;

@@ -46,7 +46,7 @@ The controls are half the story. A 3D knob looks real only when everything aroun
 ## 7. Method
 1. Read the panel-taste skill for the character, then decide the camera (`tilt`, `perspective`, the window's `"camera"`) and keep the light as it is.
 2. Paint the background (PanelPainter) in the panel's material; add plates and wells for the groups and the screens.
-3. Bring the 3D looks from the 3D Gallery (`find_gallery_looks` and `use_gallery_look` with `"3d": true`); set each one's `tilt` and `perspective` to the panel's (`make_3d_look` from it), and its colours to the accent.
+3. Bring the 3D looks from the 3D Gallery (`find_gallery_looks` and `use_gallery_look` with `"3d": true`); then make each one this plugin's own (`make_3d_look` from it): the panel's `tilt` and `perspective`, its colours from the palette, and its shape chosen for the plugin (the 3d-controls skill: "What to vary"). No panel wears a gallery model as it came.
 4. Place the controls in their sizes and rows, with room for their shadows; put the keyboard in the same view.
 5. Lamps, meters, labels and screens last, in the panel's terms (recessed, printed, lit).
 

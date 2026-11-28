@@ -1,7 +1,9 @@
 // D:\workspace\Fanan_web_hub\src\PanelLayouts.h
 // Ready-made panel layouts: where a plugin's window puts its title, groups, controls and
 // displays, by the kind of plugin (a synth, a drum machine, a compressor...). Positions, sizes,
-// names and parameter roles only: the look comes from a material look and its theme
+// names and parameter roles only, on plain black panels, each with its part in the window ("role":
+// the main background, the two side panels, the header, a niche behind each group): the look comes
+// from material looks, a panel's part at a time or all at once, and their theme
 // (MaterialArchetypes). Fanan AI starts a new window from the nearest one (design_templates,
 // kind "layout"), binding its own parameters in place of the roles.
 
@@ -28,7 +30,7 @@ namespace PanelLayouts
  "name": "Three Oscillator Synth",
  "kind": "instrument",
  "description": "Three-voice oscillator synthesis with filter shaping, envelopes, dual LFO modulation and a playable keyboard.",
- "width": 1160,
+ "width": 1224,
  "height": 740,
  "pages": [
   "Synthesis",
@@ -36,8 +38,44 @@ namespace PanelLayouts
  ],
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 1224,
+   "h": 740,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 740,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 1192,
+   "y": 0,
+   "w": 32,
+   "h": 740,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 1160,
+   "h": 54,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 860,
    "h": 36,
@@ -47,21 +85,21 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 916,
+   "x": 948,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
    "type": "tabs",
-   "x": 24,
+   "x": 56,
    "y": 64,
    "w": 1112,
    "h": 32
   },
   {
    "type": "keyboard",
-   "x": 24,
+   "x": 56,
    "y": 628,
    "w": 1112,
    "h": 88,
@@ -69,8 +107,19 @@ namespace PanelLayouts
    "high": "C6"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 112,
+   "w": 268,
+   "h": 252,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8,
+   "page": "Synthesis"
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 112,
    "w": 268,
    "h": 252,
@@ -79,7 +128,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 48,
+   "x": 80,
    "y": 264,
    "param": "osc1.wave",
    "w": 220,
@@ -95,7 +144,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 76,
+   "x": 108,
    "y": 152,
    "param": "osc1.tune",
    "size": 64,
@@ -104,7 +153,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 180,
+   "x": 212,
    "y": 152,
    "param": "osc1.level",
    "size": 64,
@@ -112,8 +161,19 @@ namespace PanelLayouts
    "page": "Synthesis"
   },
   {
+   "type": "rectangle",
+   "x": 340,
+   "y": 112,
+   "w": 268,
+   "h": 252,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8,
+   "page": "Synthesis"
+  },
+  {
    "type": "group",
-   "x": 308,
+   "x": 340,
    "y": 112,
    "w": 268,
    "h": 252,
@@ -122,7 +182,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 332,
+   "x": 364,
    "y": 264,
    "param": "osc2.wave",
    "w": 220,
@@ -138,7 +198,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 360,
+   "x": 392,
    "y": 152,
    "param": "osc2.tune",
    "size": 64,
@@ -147,7 +207,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 464,
+   "x": 496,
    "y": 152,
    "param": "osc2.level",
    "size": 64,
@@ -155,8 +215,19 @@ namespace PanelLayouts
    "page": "Synthesis"
   },
   {
+   "type": "rectangle",
+   "x": 624,
+   "y": 112,
+   "w": 268,
+   "h": 252,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8,
+   "page": "Synthesis"
+  },
+  {
    "type": "group",
-   "x": 592,
+   "x": 624,
    "y": 112,
    "w": 268,
    "h": 252,
@@ -165,7 +236,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 616,
+   "x": 648,
    "y": 264,
    "param": "osc3.wave",
    "w": 220,
@@ -181,7 +252,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 644,
+   "x": 676,
    "y": 152,
    "param": "osc3.tune",
    "size": 64,
@@ -190,7 +261,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 748,
+   "x": 780,
    "y": 152,
    "param": "osc3.level",
    "size": 64,
@@ -198,8 +269,19 @@ namespace PanelLayouts
    "page": "Synthesis"
   },
   {
+   "type": "rectangle",
+   "x": 908,
+   "y": 112,
+   "w": 260,
+   "h": 252,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8,
+   "page": "Synthesis"
+  },
+  {
    "type": "group",
-   "x": 876,
+   "x": 908,
    "y": 112,
    "w": 260,
    "h": 252,
@@ -208,7 +290,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 904,
+   "x": 936,
    "y": 152,
    "param": "noise.level",
    "size": 72,
@@ -217,7 +299,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 1024,
+   "x": 1056,
    "y": 152,
    "param": "master.volume",
    "size": 72,
@@ -226,7 +308,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 900,
+   "x": 932,
    "y": 272,
    "param": "voice.mode",
    "w": 212,
@@ -240,8 +322,19 @@ namespace PanelLayouts
    "page": "Synthesis"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 380,
+   "w": 560,
+   "h": 224,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8,
+   "page": "Synthesis"
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 380,
    "w": 560,
    "h": 224,
@@ -250,7 +343,7 @@ namespace PanelLayouts
   },
   {
    "type": "dropdown",
-   "x": 48,
+   "x": 80,
    "y": 424,
    "param": "filter.type",
    "w": 140,
@@ -266,7 +359,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 208,
+   "x": 240,
    "y": 420,
    "param": "filter.cutoff",
    "size": 88,
@@ -275,7 +368,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 320,
+   "x": 352,
    "y": 432,
    "param": "filter.resonance",
    "size": 64,
@@ -284,7 +377,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 408,
+   "x": 440,
    "y": 432,
    "param": "filter.env_amount",
    "size": 64,
@@ -293,7 +386,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 496,
+   "x": 528,
    "y": 432,
    "param": "filter.key_track",
    "size": 64,
@@ -301,8 +394,19 @@ namespace PanelLayouts
    "page": "Synthesis"
   },
   {
+   "type": "rectangle",
+   "x": 632,
+   "y": 380,
+   "w": 260,
+   "h": 224,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8,
+   "page": "Synthesis"
+  },
+  {
    "type": "group",
-   "x": 600,
+   "x": 632,
    "y": 380,
    "w": 260,
    "h": 224,
@@ -311,7 +415,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 628,
+   "x": 660,
    "y": 424,
    "param": "voice.glide",
    "size": 80,
@@ -320,7 +424,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 732,
+   "x": 764,
    "y": 432,
    "param": "voice.glide_mode",
    "w": 104,
@@ -334,8 +438,19 @@ namespace PanelLayouts
    "page": "Synthesis"
   },
   {
+   "type": "rectangle",
+   "x": 908,
+   "y": 380,
+   "w": 260,
+   "h": 224,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8,
+   "page": "Synthesis"
+  },
+  {
    "type": "group",
-   "x": 876,
+   "x": 908,
    "y": 380,
    "w": 260,
    "h": 224,
@@ -344,7 +459,7 @@ namespace PanelLayouts
   },
   {
    "type": "scope",
-   "x": 896,
+   "x": 928,
    "y": 420,
    "source": "plugin.out L",
    "w": 220,
@@ -353,8 +468,19 @@ namespace PanelLayouts
    "page": "Synthesis"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 112,
+   "w": 544,
+   "h": 220,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8,
+   "page": "Modulation"
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 112,
    "w": 544,
    "h": 220,
@@ -363,7 +489,7 @@ namespace PanelLayouts
   },
   {
    "type": "envelope",
-   "x": 48,
+   "x": 80,
    "y": 156,
    "params": {
     "attack": "filterenv.attack",
@@ -377,8 +503,19 @@ namespace PanelLayouts
    "page": "Modulation"
   },
   {
+   "type": "rectangle",
+   "x": 616,
+   "y": 112,
+   "w": 552,
+   "h": 220,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8,
+   "page": "Modulation"
+  },
+  {
    "type": "group",
-   "x": 584,
+   "x": 616,
    "y": 112,
    "w": 552,
    "h": 220,
@@ -387,7 +524,7 @@ namespace PanelLayouts
   },
   {
    "type": "envelope",
-   "x": 608,
+   "x": 640,
    "y": 156,
    "params": {
     "attack": "amp.attack",
@@ -401,8 +538,19 @@ namespace PanelLayouts
    "page": "Modulation"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 348,
+   "w": 544,
+   "h": 256,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8,
+   "page": "Modulation"
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 348,
    "w": 544,
    "h": 256,
@@ -411,7 +559,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 48,
+   "x": 80,
    "y": 396,
    "param": "lfo1.shape",
    "w": 180,
@@ -427,7 +575,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 268,
+   "x": 300,
    "y": 392,
    "param": "lfo1.rate",
    "size": 72,
@@ -436,7 +584,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 400,
+   "x": 432,
    "y": 392,
    "param": "lfo1.depth",
    "size": 72,
@@ -444,8 +592,19 @@ namespace PanelLayouts
    "page": "Modulation"
   },
   {
+   "type": "rectangle",
+   "x": 616,
+   "y": 348,
+   "w": 552,
+   "h": 256,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8,
+   "page": "Modulation"
+  },
+  {
    "type": "group",
-   "x": 584,
+   "x": 616,
    "y": 348,
    "w": 552,
    "h": 256,
@@ -454,7 +613,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 608,
+   "x": 640,
    "y": 396,
    "param": "lfo2.shape",
    "w": 180,
@@ -470,7 +629,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 828,
+   "x": 860,
    "y": 392,
    "param": "lfo2.rate",
    "size": 72,
@@ -479,7 +638,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 960,
+   "x": 992,
    "y": 392,
    "param": "lfo2.depth",
    "size": 72,
@@ -493,12 +652,48 @@ namespace PanelLayouts
  "name": "Mono Bass Synth",
  "kind": "instrument",
  "description": "Compact analog-style bass synthesis with dual oscillators, sub tone, driven filter and slide performance.",
- "width": 912,
+ "width": 976,
  "height": 620,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 976,
+   "h": 620,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 620,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 944,
+   "y": 0,
+   "w": 32,
+   "h": 620,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 912,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 612,
    "h": 36,
@@ -508,14 +703,14 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 668,
+   "x": 700,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
    "type": "keyboard",
-   "x": 24,
+   "x": 56,
    "y": 508,
    "w": 864,
    "h": 88,
@@ -523,8 +718,18 @@ namespace PanelLayouts
    "high": "C5"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 292,
+   "h": 392,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 292,
    "h": 392,
@@ -532,7 +737,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 48,
+   "x": 80,
    "y": 128,
    "param": "osc1.wave",
    "w": 96,
@@ -546,7 +751,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 164,
+   "x": 196,
    "y": 120,
    "param": "osc1.tune",
    "size": 56,
@@ -554,7 +759,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 240,
+   "x": 272,
    "y": 120,
    "param": "osc1.level",
    "size": 56,
@@ -562,7 +767,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 48,
+   "x": 80,
    "y": 240,
    "param": "osc2.wave",
    "w": 96,
@@ -576,7 +781,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 164,
+   "x": 196,
    "y": 232,
    "param": "osc2.tune",
    "size": 56,
@@ -584,7 +789,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 240,
+   "x": 272,
    "y": 232,
    "param": "osc2.level",
    "size": 56,
@@ -592,15 +797,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 164,
+   "x": 196,
    "y": 360,
    "param": "sub.level",
    "size": 56,
    "label": "Sub"
   },
   {
+   "type": "rectangle",
+   "x": 364,
+   "y": 76,
+   "w": 336,
+   "h": 392,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 332,
+   "x": 364,
    "y": 76,
    "w": 336,
    "h": 392,
@@ -608,7 +823,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 356,
+   "x": 388,
    "y": 116,
    "param": "filter.type",
    "w": 288,
@@ -622,7 +837,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 356,
+   "x": 388,
    "y": 200,
    "param": "filter.cutoff",
    "size": 96,
@@ -630,7 +845,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 480,
+   "x": 512,
    "y": 208,
    "param": "filter.resonance",
    "size": 64,
@@ -638,7 +853,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 572,
+   "x": 604,
    "y": 208,
    "param": "filter.drive",
    "size": 64,
@@ -646,7 +861,7 @@ namespace PanelLayouts
   },
   {
    "type": "envelope",
-   "x": 356,
+   "x": 388,
    "y": 340,
    "params": {
     "attack": "amp.attack",
@@ -659,8 +874,18 @@ namespace PanelLayouts
    "label": "Amplitude ADSR"
   },
   {
+   "type": "rectangle",
+   "x": 716,
+   "y": 76,
+   "w": 204,
+   "h": 392,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 684,
+   "x": 716,
    "y": 76,
    "w": 204,
    "h": 392,
@@ -668,7 +893,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 704,
+   "x": 736,
    "y": 128,
    "param": "perf.accent",
    "size": 64,
@@ -676,7 +901,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 796,
+   "x": 828,
    "y": 128,
    "param": "perf.slide",
    "size": 64,
@@ -684,7 +909,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 744,
+   "x": 776,
    "y": 256,
    "param": "master.volume",
    "size": 72,
@@ -697,12 +922,48 @@ namespace PanelLayouts
  "name": "Pad Synth",
  "kind": "instrument",
  "description": "Layered pad synthesizer with oscillator morphing, spacious unison, slow envelopes and ambient effects.",
- "width": 1120,
+ "width": 1184,
  "height": 712,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 1184,
+   "h": 712,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 712,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 1152,
+   "y": 0,
+   "w": 32,
+   "h": 712,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 1120,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 820,
    "h": 36,
@@ -712,14 +973,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 876,
+   "x": 908,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 328,
+   "h": 240,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 328,
    "h": 240,
@@ -727,7 +998,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 48,
+   "x": 80,
    "y": 120,
    "param": "osc1.wave",
    "w": 136,
@@ -742,7 +1013,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 208,
+   "x": 240,
    "y": 120,
    "param": "osc1.tune",
    "size": 56,
@@ -750,15 +1021,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 280,
+   "x": 312,
    "y": 120,
    "param": "osc1.level",
    "size": 56,
    "label": "Level"
   },
   {
+   "type": "rectangle",
+   "x": 400,
+   "y": 76,
+   "w": 328,
+   "h": 240,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 368,
+   "x": 400,
    "y": 76,
    "w": 328,
    "h": 240,
@@ -766,7 +1047,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 392,
+   "x": 424,
    "y": 120,
    "param": "osc2.wave",
    "w": 136,
@@ -781,7 +1062,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 552,
+   "x": 584,
    "y": 120,
    "param": "osc2.tune",
    "size": 56,
@@ -789,15 +1070,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 624,
+   "x": 656,
    "y": 120,
    "param": "osc2.level",
    "size": 56,
    "label": "Level"
   },
   {
+   "type": "rectangle",
+   "x": 744,
+   "y": 76,
+   "w": 384,
+   "h": 240,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 712,
+   "x": 744,
    "y": 76,
    "w": 384,
    "h": 240,
@@ -805,7 +1096,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 752,
+   "x": 784,
    "y": 128,
    "param": "osc.morph",
    "size": 112,
@@ -813,7 +1104,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 892,
+   "x": 924,
    "y": 132,
    "param": "unison.voices",
    "size": 64,
@@ -821,15 +1112,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 988,
+   "x": 1020,
    "y": 132,
    "param": "unison.spread",
    "size": 64,
    "label": "Spread"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 336,
+   "w": 344,
+   "h": 232,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 336,
    "w": 344,
    "h": 232,
@@ -837,7 +1138,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 48,
+   "x": 80,
    "y": 384,
    "param": "filter.cutoff",
    "size": 84,
@@ -845,7 +1146,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 160,
+   "x": 192,
    "y": 396,
    "param": "filter.resonance",
    "size": 64,
@@ -853,7 +1154,7 @@ namespace PanelLayouts
   },
   {
    "type": "dropdown",
-   "x": 248,
+   "x": 280,
    "y": 392,
    "param": "filter.type",
    "w": 96,
@@ -866,8 +1167,18 @@ namespace PanelLayouts
    ]
   },
   {
+   "type": "rectangle",
+   "x": 416,
+   "y": 336,
+   "w": 344,
+   "h": 232,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 384,
+   "x": 416,
    "y": 336,
    "w": 344,
    "h": 232,
@@ -875,7 +1186,7 @@ namespace PanelLayouts
   },
   {
    "type": "envelope",
-   "x": 408,
+   "x": 440,
    "y": 380,
    "params": {
     "attack": "filterenv.attack",
@@ -888,8 +1199,18 @@ namespace PanelLayouts
    "label": "Slow Filter ADSR"
   },
   {
+   "type": "rectangle",
+   "x": 776,
+   "y": 336,
+   "w": 352,
+   "h": 232,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 744,
+   "x": 776,
    "y": 336,
    "w": 352,
    "h": 232,
@@ -897,7 +1218,7 @@ namespace PanelLayouts
   },
   {
    "type": "envelope",
-   "x": 768,
+   "x": 800,
    "y": 380,
    "params": {
     "attack": "amp.attack",
@@ -910,8 +1231,18 @@ namespace PanelLayouts
    "label": "Slow Amp ADSR"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 584,
+   "w": 1072,
+   "h": 116,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 584,
    "w": 1072,
    "h": 116,
@@ -919,7 +1250,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 64,
+   "x": 96,
    "y": 616,
    "param": "fx.chorus",
    "size": 48,
@@ -927,7 +1258,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 208,
+   "x": 240,
    "y": 616,
    "param": "fx.reverb_send",
    "size": 48,
@@ -935,7 +1266,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 352,
+   "x": 384,
    "y": 616,
    "param": "master.volume",
    "size": 48,
@@ -948,12 +1279,48 @@ namespace PanelLayouts
  "name": "Drum Machine",
  "kind": "instrument",
  "description": "Eight parallel drum voices with per-voice tuning, decay, level and panorama plus master processing.",
- "width": 1200,
+ "width": 1264,
  "height": 744,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 1264,
+   "h": 744,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 744,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 1232,
+   "y": 0,
+   "w": 32,
+   "h": 744,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 1200,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 900,
    "h": 36,
@@ -963,14 +1330,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 956,
+   "x": 988,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 132,
+   "h": 488,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 132,
    "h": 488,
@@ -978,7 +1355,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 64,
+   "x": 96,
    "y": 120,
    "param": "drum1.tune",
    "size": 52,
@@ -986,7 +1363,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 64,
+   "x": 96,
    "y": 220,
    "param": "drum1.decay",
    "size": 52,
@@ -994,7 +1371,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 64,
+   "x": 96,
    "y": 320,
    "param": "drum1.level",
    "size": 52,
@@ -1002,15 +1379,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 64,
+   "x": 96,
    "y": 420,
    "param": "drum1.pan",
    "size": 52,
    "label": "Pan"
   },
   {
+   "type": "rectangle",
+   "x": 200,
+   "y": 76,
+   "w": 132,
+   "h": 488,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 168,
+   "x": 200,
    "y": 76,
    "w": 132,
    "h": 488,
@@ -1018,7 +1405,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 208,
+   "x": 240,
    "y": 120,
    "param": "drum2.tune",
    "size": 52,
@@ -1026,7 +1413,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 208,
+   "x": 240,
    "y": 220,
    "param": "drum2.decay",
    "size": 52,
@@ -1034,7 +1421,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 208,
+   "x": 240,
    "y": 320,
    "param": "drum2.level",
    "size": 52,
@@ -1042,15 +1429,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 208,
+   "x": 240,
    "y": 420,
    "param": "drum2.pan",
    "size": 52,
    "label": "Pan"
   },
   {
+   "type": "rectangle",
+   "x": 344,
+   "y": 76,
+   "w": 132,
+   "h": 488,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 312,
+   "x": 344,
    "y": 76,
    "w": 132,
    "h": 488,
@@ -1058,7 +1455,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 352,
+   "x": 384,
    "y": 120,
    "param": "drum3.tune",
    "size": 52,
@@ -1066,7 +1463,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 352,
+   "x": 384,
    "y": 220,
    "param": "drum3.decay",
    "size": 52,
@@ -1074,7 +1471,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 352,
+   "x": 384,
    "y": 320,
    "param": "drum3.level",
    "size": 52,
@@ -1082,15 +1479,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 352,
+   "x": 384,
    "y": 420,
    "param": "drum3.pan",
    "size": 52,
    "label": "Pan"
   },
   {
+   "type": "rectangle",
+   "x": 488,
+   "y": 76,
+   "w": 132,
+   "h": 488,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 456,
+   "x": 488,
    "y": 76,
    "w": 132,
    "h": 488,
@@ -1098,7 +1505,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 496,
+   "x": 528,
    "y": 120,
    "param": "drum4.tune",
    "size": 52,
@@ -1106,7 +1513,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 496,
+   "x": 528,
    "y": 220,
    "param": "drum4.decay",
    "size": 52,
@@ -1114,7 +1521,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 496,
+   "x": 528,
    "y": 320,
    "param": "drum4.level",
    "size": 52,
@@ -1122,15 +1529,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 496,
+   "x": 528,
    "y": 420,
    "param": "drum4.pan",
    "size": 52,
    "label": "Pan"
   },
   {
+   "type": "rectangle",
+   "x": 632,
+   "y": 76,
+   "w": 132,
+   "h": 488,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 600,
+   "x": 632,
    "y": 76,
    "w": 132,
    "h": 488,
@@ -1138,7 +1555,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 640,
+   "x": 672,
    "y": 120,
    "param": "drum5.tune",
    "size": 52,
@@ -1146,7 +1563,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 640,
+   "x": 672,
    "y": 220,
    "param": "drum5.decay",
    "size": 52,
@@ -1154,7 +1571,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 640,
+   "x": 672,
    "y": 320,
    "param": "drum5.level",
    "size": 52,
@@ -1162,15 +1579,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 640,
+   "x": 672,
    "y": 420,
    "param": "drum5.pan",
    "size": 52,
    "label": "Pan"
   },
   {
+   "type": "rectangle",
+   "x": 776,
+   "y": 76,
+   "w": 132,
+   "h": 488,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 744,
+   "x": 776,
    "y": 76,
    "w": 132,
    "h": 488,
@@ -1178,7 +1605,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 784,
+   "x": 816,
    "y": 120,
    "param": "drum6.tune",
    "size": 52,
@@ -1186,7 +1613,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 784,
+   "x": 816,
    "y": 220,
    "param": "drum6.decay",
    "size": 52,
@@ -1194,7 +1621,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 784,
+   "x": 816,
    "y": 320,
    "param": "drum6.level",
    "size": 52,
@@ -1202,15 +1629,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 784,
+   "x": 816,
    "y": 420,
    "param": "drum6.pan",
    "size": 52,
    "label": "Pan"
   },
   {
+   "type": "rectangle",
+   "x": 920,
+   "y": 76,
+   "w": 132,
+   "h": 488,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 888,
+   "x": 920,
    "y": 76,
    "w": 132,
    "h": 488,
@@ -1218,7 +1655,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 928,
+   "x": 960,
    "y": 120,
    "param": "drum7.tune",
    "size": 52,
@@ -1226,7 +1663,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 928,
+   "x": 960,
    "y": 220,
    "param": "drum7.decay",
    "size": 52,
@@ -1234,7 +1671,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 928,
+   "x": 960,
    "y": 320,
    "param": "drum7.level",
    "size": 52,
@@ -1242,15 +1679,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 928,
+   "x": 960,
    "y": 420,
    "param": "drum7.pan",
    "size": 52,
    "label": "Pan"
   },
   {
+   "type": "rectangle",
+   "x": 1064,
+   "y": 76,
+   "w": 132,
+   "h": 488,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 1032,
+   "x": 1064,
    "y": 76,
    "w": 132,
    "h": 488,
@@ -1258,7 +1705,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 1072,
+   "x": 1104,
    "y": 120,
    "param": "drum8.tune",
    "size": 52,
@@ -1266,7 +1713,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 1072,
+   "x": 1104,
    "y": 220,
    "param": "drum8.decay",
    "size": 52,
@@ -1274,7 +1721,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 1072,
+   "x": 1104,
    "y": 320,
    "param": "drum8.level",
    "size": 52,
@@ -1282,15 +1729,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 1072,
+   "x": 1104,
    "y": 420,
    "param": "drum8.pan",
    "size": 52,
    "label": "Pan"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 580,
+   "w": 1152,
+   "h": 140,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 580,
    "w": 1152,
    "h": 140,
@@ -1298,7 +1755,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 64,
+   "x": 96,
    "y": 624,
    "param": "master.volume",
    "size": 64,
@@ -1306,7 +1763,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 172,
+   "x": 204,
    "y": 624,
    "param": "master.drive",
    "size": 64,
@@ -1314,7 +1771,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 280,
+   "x": 312,
    "y": 624,
    "param": "master.swing",
    "size": 64,
@@ -1322,7 +1779,7 @@ namespace PanelLayouts
   },
   {
    "type": "meter",
-   "x": 1008,
+   "x": 1040,
    "y": 620,
    "source": "plugin.out L",
    "w": 140,
@@ -1339,12 +1796,48 @@ namespace PanelLayouts
  "name": "Sampler",
  "kind": "instrument",
  "description": "Waveform-centred sample playback with loop shaping, root-note mapping, filtering and envelope control.",
- "width": 1080,
+ "width": 1144,
  "height": 700,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 1144,
+   "h": 700,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 700,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 1112,
+   "y": 0,
+   "w": 32,
+   "h": 700,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 1080,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 780,
    "h": 36,
@@ -1354,14 +1847,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 836,
+   "x": 868,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 1032,
+   "h": 220,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 1032,
    "h": 220,
@@ -1369,7 +1872,7 @@ namespace PanelLayouts
   },
   {
    "type": "scope",
-   "x": 48,
+   "x": 80,
    "y": 116,
    "source": "plugin.out L",
    "w": 984,
@@ -1377,8 +1880,18 @@ namespace PanelLayouts
    "label": "Sample View"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 312,
+   "w": 544,
+   "h": 232,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 312,
    "w": 544,
    "h": 232,
@@ -1386,7 +1899,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 48,
+   "x": 80,
    "y": 356,
    "param": "sample.start",
    "size": 64,
@@ -1394,7 +1907,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 148,
+   "x": 180,
    "y": 356,
    "param": "sample.end",
    "size": 64,
@@ -1402,7 +1915,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 248,
+   "x": 280,
    "y": 356,
    "param": "sample.loop",
    "size": 64,
@@ -1410,7 +1923,7 @@ namespace PanelLayouts
   },
   {
    "type": "dropdown",
-   "x": 376,
+   "x": 408,
    "y": 360,
    "param": "sample.root",
    "w": 160,
@@ -1427,7 +1940,7 @@ namespace PanelLayouts
   },
   {
    "type": "envelope",
-   "x": 372,
+   "x": 404,
    "y": 440,
    "params": {
     "attack": "amp.attack",
@@ -1440,8 +1953,18 @@ namespace PanelLayouts
    "label": "Amp ADSR"
   },
   {
+   "type": "rectangle",
+   "x": 616,
+   "y": 312,
+   "w": 472,
+   "h": 232,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 584,
+   "x": 616,
    "y": 312,
    "w": 472,
    "h": 232,
@@ -1449,7 +1972,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 608,
+   "x": 640,
    "y": 356,
    "param": "filter.cutoff",
    "size": 96,
@@ -1457,7 +1980,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 736,
+   "x": 768,
    "y": 368,
    "param": "filter.resonance",
    "size": 64,
@@ -1465,7 +1988,7 @@ namespace PanelLayouts
   },
   {
    "type": "dropdown",
-   "x": 848,
+   "x": 880,
    "y": 360,
    "param": "filter.type",
    "w": 176,
@@ -1479,7 +2002,7 @@ namespace PanelLayouts
   },
   {
    "type": "keyboard",
-   "x": 24,
+   "x": 56,
    "y": 584,
    "w": 1032,
    "h": 88,
@@ -1493,12 +2016,48 @@ namespace PanelLayouts
  "name": "Arpeggiator",
  "kind": "midi",
  "description": "Pattern-based arpeggiator with musical timing, latch control and a sixteen-step indicator row.",
- "width": 900,
+ "width": 964,
  "height": 460,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 964,
+   "h": 460,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 460,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 932,
+   "y": 0,
+   "w": 32,
+   "h": 460,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 900,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 600,
    "h": 36,
@@ -1508,14 +2067,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 656,
+   "x": 688,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 440,
+   "h": 180,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 440,
    "h": 180,
@@ -1523,7 +2092,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 48,
+   "x": 80,
    "y": 120,
    "param": "arp.mode",
    "w": 176,
@@ -1538,7 +2107,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 248,
+   "x": 280,
    "y": 120,
    "param": "arp.rate",
    "size": 60,
@@ -1546,15 +2115,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 340,
+   "x": 372,
    "y": 120,
    "param": "arp.gate",
    "size": 60,
    "label": "Gate"
   },
   {
+   "type": "rectangle",
+   "x": 512,
+   "y": 76,
+   "w": 396,
+   "h": 180,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 480,
+   "x": 512,
    "y": 76,
    "w": 396,
    "h": 180,
@@ -1562,7 +2141,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 504,
+   "x": 536,
    "y": 120,
    "param": "arp.octaves",
    "size": 60,
@@ -1570,7 +2149,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 592,
+   "x": 624,
    "y": 120,
    "param": "arp.swing",
    "size": 60,
@@ -1578,7 +2157,7 @@ namespace PanelLayouts
   },
   {
    "type": "switch",
-   "x": 704,
+   "x": 736,
    "y": 124,
    "param": "arp.latch",
    "w": 72,
@@ -1586,8 +2165,18 @@ namespace PanelLayouts
    "label": "Latch"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 276,
+   "w": 852,
+   "h": 156,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 276,
    "w": 852,
    "h": 156,
@@ -1595,7 +2184,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 48,
+   "x": 80,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1603,7 +2192,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 96,
+   "x": 128,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1611,7 +2200,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 144,
+   "x": 176,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1619,7 +2208,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 192,
+   "x": 224,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1627,7 +2216,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 240,
+   "x": 272,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1635,7 +2224,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 288,
+   "x": 320,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1643,7 +2232,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 336,
+   "x": 368,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1651,7 +2240,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 384,
+   "x": 416,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1659,7 +2248,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 432,
+   "x": 464,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1667,7 +2256,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 480,
+   "x": 512,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1675,7 +2264,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 528,
+   "x": 560,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1683,7 +2272,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 576,
+   "x": 608,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1691,7 +2280,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 624,
+   "x": 656,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1699,7 +2288,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 672,
+   "x": 704,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1707,7 +2296,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 720,
+   "x": 752,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1715,7 +2304,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 768,
+   "x": 800,
    "y": 328,
    "w": 20,
    "h": 20,
@@ -1728,12 +2317,48 @@ namespace PanelLayouts
  "name": "Compressor",
  "kind": "effect",
  "description": "Studio compressor with precision dynamics controls and separate input, gain-reduction and output meters.",
- "width": 1040,
+ "width": 1104,
  "height": 552,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 1104,
+   "h": 552,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 552,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 1072,
+   "y": 0,
+   "w": 32,
+   "h": 552,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 1040,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 740,
    "h": 36,
@@ -1743,14 +2368,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 796,
+   "x": 828,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 608,
+   "h": 304,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 608,
    "h": 304,
@@ -1758,7 +2393,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 48,
+   "x": 80,
    "y": 128,
    "param": "comp.threshold",
    "size": 112,
@@ -1766,7 +2401,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 200,
+   "x": 232,
    "y": 144,
    "param": "comp.ratio",
    "size": 72,
@@ -1774,7 +2409,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 304,
+   "x": 336,
    "y": 144,
    "param": "comp.attack",
    "size": 72,
@@ -1782,7 +2417,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 408,
+   "x": 440,
    "y": 144,
    "param": "comp.release",
    "size": 72,
@@ -1790,15 +2425,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 512,
+   "x": 544,
    "y": 144,
    "param": "comp.knee",
    "size": 72,
    "label": "Knee"
   },
   {
+   "type": "rectangle",
+   "x": 680,
+   "y": 76,
+   "w": 368,
+   "h": 304,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 648,
+   "x": 680,
    "y": 76,
    "w": 368,
    "h": 304,
@@ -1806,7 +2451,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 680,
+   "x": 712,
    "y": 136,
    "param": "comp.makeup",
    "size": 72,
@@ -1814,7 +2459,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 792,
+   "x": 824,
    "y": 136,
    "param": "comp.mix",
    "size": 72,
@@ -1822,7 +2467,7 @@ namespace PanelLayouts
   },
   {
    "type": "switch",
-   "x": 912,
+   "x": 944,
    "y": 144,
    "param": "comp.auto_gain",
    "w": 72,
@@ -1830,8 +2475,18 @@ namespace PanelLayouts
    "label": "Auto"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 400,
+   "w": 992,
+   "h": 128,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 400,
    "w": 992,
    "h": 128,
@@ -1839,7 +2494,7 @@ namespace PanelLayouts
   },
   {
    "type": "meter",
-   "x": 48,
+   "x": 80,
    "y": 440,
    "source": "plugin.in L",
    "w": 280,
@@ -1851,7 +2506,7 @@ namespace PanelLayouts
   },
   {
    "type": "meter",
-   "x": 376,
+   "x": 408,
    "y": 440,
    "source": "comp.gr",
    "w": 280,
@@ -1863,7 +2518,7 @@ namespace PanelLayouts
   },
   {
    "type": "meter",
-   "x": 704,
+   "x": 736,
    "y": 440,
    "source": "plugin.out L",
    "w": 280,
@@ -1880,12 +2535,48 @@ namespace PanelLayouts
  "name": "Four Band EQ",
  "kind": "effect",
  "description": "Four-band equalizer with shelving ends, two parametric bells, a response curve and output gain.",
- "width": 1200,
+ "width": 1264,
  "height": 660,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 1264,
+   "h": 660,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 660,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 1232,
+   "y": 0,
+   "w": 32,
+   "h": 660,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 1200,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 900,
    "h": 36,
@@ -1895,14 +2586,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 956,
+   "x": 988,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 1152,
+   "h": 172,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 1152,
    "h": 172,
@@ -1910,7 +2611,7 @@ namespace PanelLayouts
   },
   {
    "type": "filter",
-   "x": 48,
+   "x": 80,
    "y": 116,
    "params": {
     "cutoff": "eq.display.cutoff",
@@ -1922,8 +2623,18 @@ namespace PanelLayouts
    "label": "EQ Curve"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 264,
+   "w": 270,
+   "h": 240,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 264,
    "w": 270,
    "h": 240,
@@ -1931,7 +2642,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 44,
+   "x": 76,
    "y": 308,
    "param": "eq.low.freq",
    "size": 64,
@@ -1939,7 +2650,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 128,
+   "x": 160,
    "y": 308,
    "param": "eq.low.gain",
    "size": 64,
@@ -1947,15 +2658,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 212,
+   "x": 244,
    "y": 308,
    "param": "eq.low.q",
    "size": 64,
    "label": "Q"
   },
   {
+   "type": "rectangle",
+   "x": 344,
+   "y": 264,
+   "w": 270,
+   "h": 240,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 312,
+   "x": 344,
    "y": 264,
    "w": 270,
    "h": 240,
@@ -1963,7 +2684,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 332,
+   "x": 364,
    "y": 308,
    "param": "eq.lowmid.freq",
    "size": 64,
@@ -1971,7 +2692,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 416,
+   "x": 448,
    "y": 308,
    "param": "eq.lowmid.gain",
    "size": 64,
@@ -1979,15 +2700,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 500,
+   "x": 532,
    "y": 308,
    "param": "eq.lowmid.q",
    "size": 64,
    "label": "Q"
   },
   {
+   "type": "rectangle",
+   "x": 632,
+   "y": 264,
+   "w": 270,
+   "h": 240,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 600,
+   "x": 632,
    "y": 264,
    "w": 270,
    "h": 240,
@@ -1995,7 +2726,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 620,
+   "x": 652,
    "y": 308,
    "param": "eq.highmid.freq",
    "size": 64,
@@ -2003,7 +2734,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 704,
+   "x": 736,
    "y": 308,
    "param": "eq.highmid.gain",
    "size": 64,
@@ -2011,15 +2742,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 788,
+   "x": 820,
    "y": 308,
    "param": "eq.highmid.q",
    "size": 64,
    "label": "Q"
   },
   {
+   "type": "rectangle",
+   "x": 920,
+   "y": 264,
+   "w": 288,
+   "h": 240,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 888,
+   "x": 920,
    "y": 264,
    "w": 288,
    "h": 240,
@@ -2027,7 +2768,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 908,
+   "x": 940,
    "y": 308,
    "param": "eq.high.freq",
    "size": 64,
@@ -2035,7 +2776,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 992,
+   "x": 1024,
    "y": 308,
    "param": "eq.high.gain",
    "size": 64,
@@ -2043,15 +2784,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 1076,
+   "x": 1108,
    "y": 308,
    "param": "eq.high.q",
    "size": 64,
    "label": "Q"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 520,
+   "w": 1152,
+   "h": 112,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 520,
    "w": 1152,
    "h": 112,
@@ -2059,7 +2810,7 @@ namespace PanelLayouts
   },
   {
    "type": "slider",
-   "x": 48,
+   "x": 80,
    "y": 556,
    "param": "eq.output",
    "w": 320,
@@ -2074,12 +2825,48 @@ namespace PanelLayouts
  "name": "Reverb",
  "kind": "effect",
  "description": "Spatial reverb with room size, tail shaping, stereo width, wet blend and output scope.",
- "width": 912,
+ "width": 976,
  "height": 512,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 976,
+   "h": 512,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 512,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 944,
+   "y": 0,
+   "w": 32,
+   "h": 512,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 912,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 612,
    "h": 36,
@@ -2089,14 +2876,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 668,
+   "x": 700,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 608,
+   "h": 252,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 608,
    "h": 252,
@@ -2104,7 +2901,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 48,
+   "x": 80,
    "y": 128,
    "param": "reverb.size",
    "size": 104,
@@ -2112,7 +2909,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 176,
+   "x": 208,
    "y": 140,
    "param": "reverb.decay",
    "size": 72,
@@ -2120,7 +2917,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 272,
+   "x": 304,
    "y": 140,
    "param": "reverb.predelay",
    "size": 72,
@@ -2128,7 +2925,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 368,
+   "x": 400,
    "y": 140,
    "param": "reverb.damping",
    "size": 72,
@@ -2136,15 +2933,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 464,
+   "x": 496,
    "y": 140,
    "param": "reverb.width",
    "size": 72,
    "label": "Width"
   },
   {
+   "type": "rectangle",
+   "x": 680,
+   "y": 76,
+   "w": 240,
+   "h": 252,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 648,
+   "x": 680,
    "y": 76,
    "w": 240,
    "h": 252,
@@ -2152,15 +2959,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 704,
+   "x": 736,
    "y": 128,
    "param": "reverb.mix",
    "size": 104,
    "label": "Mix"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 344,
+   "w": 864,
+   "h": 140,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 344,
    "w": 864,
    "h": 140,
@@ -2168,7 +2985,7 @@ namespace PanelLayouts
   },
   {
    "type": "scope",
-   "x": 48,
+   "x": 80,
    "y": 384,
    "source": "plugin.out L",
    "w": 816,
@@ -2182,12 +2999,48 @@ namespace PanelLayouts
  "name": "Delay",
  "kind": "effect",
  "description": "Tempo-synchronized delay with division selection, feedback, ping-pong routing and filtering.",
- "width": 900,
+ "width": 964,
  "height": 392,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 964,
+   "h": 392,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 392,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 932,
+   "y": 0,
+   "w": 32,
+   "h": 392,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 900,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 600,
    "h": 36,
@@ -2197,14 +3050,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 656,
+   "x": 688,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 408,
+   "h": 280,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 408,
    "h": 280,
@@ -2212,7 +3075,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 56,
+   "x": 88,
    "y": 128,
    "param": "delay.time",
    "size": 104,
@@ -2220,7 +3083,7 @@ namespace PanelLayouts
   },
   {
    "type": "switch",
-   "x": 196,
+   "x": 228,
    "y": 140,
    "param": "delay.sync",
    "w": 64,
@@ -2229,7 +3092,7 @@ namespace PanelLayouts
   },
   {
    "type": "dropdown",
-   "x": 280,
+   "x": 312,
    "y": 132,
    "param": "delay.division",
    "w": 128,
@@ -2247,8 +3110,18 @@ namespace PanelLayouts
    ]
   },
   {
+   "type": "rectangle",
+   "x": 480,
+   "y": 76,
+   "w": 428,
+   "h": 280,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 448,
+   "x": 480,
    "y": 76,
    "w": 428,
    "h": 280,
@@ -2256,7 +3129,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 480,
+   "x": 512,
    "y": 132,
    "param": "delay.feedback",
    "size": 80,
@@ -2264,7 +3137,7 @@ namespace PanelLayouts
   },
   {
    "type": "switch",
-   "x": 592,
+   "x": 624,
    "y": 140,
    "param": "delay.pingpong",
    "w": 72,
@@ -2273,7 +3146,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 692,
+   "x": 724,
    "y": 132,
    "param": "delay.filter",
    "size": 64,
@@ -2281,7 +3154,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 784,
+   "x": 816,
    "y": 132,
    "param": "delay.mix",
    "size": 64,
@@ -2294,12 +3167,48 @@ namespace PanelLayouts
  "name": "Modulation",
  "kind": "effect",
  "description": "Unified modulation processor switching among chorus, flanger and phaser while sharing four core controls.",
- "width": 880,
+ "width": 944,
  "height": 392,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 944,
+   "h": 392,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 392,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 912,
+   "y": 0,
+   "w": 32,
+   "h": 392,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 880,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 580,
    "h": 36,
@@ -2309,14 +3218,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 636,
+   "x": 668,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 832,
+   "h": 96,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 832,
    "h": 96,
@@ -2324,7 +3243,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 48,
+   "x": 80,
    "y": 112,
    "param": "mod.type",
    "w": 784,
@@ -2337,8 +3256,18 @@ namespace PanelLayouts
    ]
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 188,
+   "w": 832,
+   "h": 176,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 188,
    "w": 832,
    "h": 176,
@@ -2346,7 +3275,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 64,
+   "x": 96,
    "y": 232,
    "param": "mod.rate",
    "size": 72,
@@ -2354,7 +3283,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 224,
+   "x": 256,
    "y": 232,
    "param": "mod.depth",
    "size": 72,
@@ -2362,7 +3291,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 384,
+   "x": 416,
    "y": 232,
    "param": "mod.feedback",
    "size": 72,
@@ -2370,7 +3299,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 544,
+   "x": 576,
    "y": 232,
    "param": "mod.mix",
    "size": 72,
@@ -2383,12 +3312,48 @@ namespace PanelLayouts
  "name": "Vowel Filter",
  "kind": "effect",
  "description": "Morphing vowel-formant filter centred on a large vowel knob and tactile XY modulation pad.",
- "width": 880,
+ "width": 944,
  "height": 492,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 944,
+   "h": 492,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 492,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 912,
+   "y": 0,
+   "w": 32,
+   "h": 492,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 880,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 580,
    "h": 36,
@@ -2398,14 +3363,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 636,
+   "x": 668,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 264,
+   "h": 388,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 264,
    "h": 388,
@@ -2413,7 +3388,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 64,
+   "x": 96,
    "y": 132,
    "param": "vowel.morph",
    "size": 136,
@@ -2421,7 +3396,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 64,
+   "x": 96,
    "y": 320,
    "param": "vowel.resonance",
    "size": 72,
@@ -2429,15 +3404,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 176,
+   "x": 208,
    "y": 320,
    "param": "vowel.rate",
    "size": 72,
    "label": "Rate"
   },
   {
+   "type": "rectangle",
+   "x": 336,
+   "y": 76,
+   "w": 360,
+   "h": 388,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 304,
+   "x": 336,
    "y": 76,
    "w": 360,
    "h": 388,
@@ -2445,7 +3430,7 @@ namespace PanelLayouts
   },
   {
    "type": "xy",
-   "x": 328,
+   "x": 360,
    "y": 120,
    "params": {
     "x": "vowel.x",
@@ -2456,8 +3441,18 @@ namespace PanelLayouts
    "label": "XY Motion"
   },
   {
+   "type": "rectangle",
+   "x": 712,
+   "y": 76,
+   "w": 176,
+   "h": 388,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 680,
+   "x": 712,
    "y": 76,
    "w": 176,
    "h": 388,
@@ -2465,7 +3460,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 724,
+   "x": 756,
    "y": 144,
    "param": "vowel.mix",
    "size": 88,
@@ -2478,12 +3473,48 @@ namespace PanelLayouts
  "name": "Saturator",
  "kind": "effect",
  "description": "Harmonic saturation with a dominant drive control, tone and bias shaping, selectable character and level meters.",
- "width": 912,
+ "width": 976,
  "height": 400,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 976,
+   "h": 400,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 400,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 944,
+   "y": 0,
+   "w": 32,
+   "h": 400,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 912,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 612,
    "h": 36,
@@ -2493,14 +3524,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 668,
+   "x": 700,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 148,
+   "h": 292,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 148,
    "h": 292,
@@ -2508,7 +3549,7 @@ namespace PanelLayouts
   },
   {
    "type": "meter",
-   "x": 48,
+   "x": 80,
    "y": 128,
    "source": "plugin.in L",
    "w": 100,
@@ -2519,8 +3560,18 @@ namespace PanelLayouts
    }
   },
   {
+   "type": "rectangle",
+   "x": 220,
+   "y": 76,
+   "w": 488,
+   "h": 292,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 188,
+   "x": 220,
    "y": 76,
    "w": 488,
    "h": 292,
@@ -2528,7 +3579,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 224,
+   "x": 256,
    "y": 132,
    "param": "sat.drive",
    "size": 112,
@@ -2536,7 +3587,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 368,
+   "x": 400,
    "y": 144,
    "param": "sat.tone",
    "size": 72,
@@ -2544,7 +3595,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 464,
+   "x": 496,
    "y": 144,
    "param": "sat.bias",
    "size": 72,
@@ -2552,7 +3603,7 @@ namespace PanelLayouts
   },
   {
    "type": "selector",
-   "x": 560,
+   "x": 592,
    "y": 144,
    "param": "sat.character",
    "w": 92,
@@ -2566,8 +3617,18 @@ namespace PanelLayouts
    ]
   },
   {
+   "type": "rectangle",
+   "x": 724,
+   "y": 76,
+   "w": 196,
+   "h": 292,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 692,
+   "x": 724,
    "y": 76,
    "w": 196,
    "h": 292,
@@ -2575,7 +3636,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 716,
+   "x": 748,
    "y": 128,
    "param": "sat.output",
    "size": 64,
@@ -2583,7 +3644,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 804,
+   "x": 836,
    "y": 128,
    "param": "sat.mix",
    "size": 64,
@@ -2591,7 +3652,7 @@ namespace PanelLayouts
   },
   {
    "type": "meter",
-   "x": 716,
+   "x": 748,
    "y": 252,
    "source": "plugin.out L",
    "w": 148,
@@ -2608,12 +3669,48 @@ namespace PanelLayouts
  "name": "Guitar Amp",
  "kind": "effect",
  "description": "Amplifier front panel with gain stages, full tone stack, cabinet choice and input meter.",
- "width": 1040,
+ "width": 1104,
  "height": 472,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 1104,
+   "h": 472,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 472,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 1072,
+   "y": 0,
+   "w": 32,
+   "h": 472,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 1040,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 740,
    "h": 36,
@@ -2623,14 +3720,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 796,
+   "x": 828,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 712,
+   "h": 268,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 712,
    "h": 268,
@@ -2638,7 +3745,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 48,
+   "x": 80,
    "y": 128,
    "param": "amp.gain",
    "size": 88,
@@ -2646,7 +3753,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 168,
+   "x": 200,
    "y": 136,
    "param": "amp.bass",
    "size": 64,
@@ -2654,7 +3761,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 268,
+   "x": 300,
    "y": 136,
    "param": "amp.middle",
    "size": 64,
@@ -2662,7 +3769,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 368,
+   "x": 400,
    "y": 136,
    "param": "amp.treble",
    "size": 64,
@@ -2670,7 +3777,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 468,
+   "x": 500,
    "y": 136,
    "param": "amp.presence",
    "size": 64,
@@ -2678,15 +3785,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 568,
+   "x": 600,
    "y": 136,
    "param": "amp.master",
    "size": 64,
    "label": "Master"
   },
   {
+   "type": "rectangle",
+   "x": 784,
+   "y": 76,
+   "w": 264,
+   "h": 268,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 752,
+   "x": 784,
    "y": 76,
    "w": 264,
    "h": 268,
@@ -2694,7 +3811,7 @@ namespace PanelLayouts
   },
   {
    "type": "dropdown",
-   "x": 776,
+   "x": 808,
    "y": 128,
    "param": "cabinet.type",
    "w": 216,
@@ -2709,7 +3826,7 @@ namespace PanelLayouts
   },
   {
    "type": "switch",
-   "x": 816,
+   "x": 848,
    "y": 232,
    "param": "cabinet.enable",
    "w": 72,
@@ -2717,8 +3834,18 @@ namespace PanelLayouts
    "label": "Cab On"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 360,
+   "w": 992,
+   "h": 88,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 360,
    "w": 992,
    "h": 88,
@@ -2726,7 +3853,7 @@ namespace PanelLayouts
   },
   {
    "type": "meter",
-   "x": 48,
+   "x": 80,
    "y": 392,
    "source": "plugin.in L",
    "w": 944,
@@ -2743,12 +3870,48 @@ namespace PanelLayouts
  "name": "Guitar Pedal",
  "kind": "effect",
  "description": "Vertical stomp-box panel with three primary controls, an illuminated status LED and foot switch.",
- "width": 480,
+ "width": 544,
  "height": 620,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 544,
+   "h": 620,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 620,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 512,
+   "y": 0,
+   "w": 32,
+   "h": 620,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 480,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 180,
    "h": 36,
@@ -2758,14 +3921,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 236,
+   "x": 268,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 432,
+   "h": 516,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 432,
    "h": 516,
@@ -2773,7 +3946,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 60,
+   "x": 92,
    "y": 160,
    "param": "pedal.drive",
    "size": 72,
@@ -2781,7 +3954,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 204,
+   "x": 236,
    "y": 160,
    "param": "pedal.tone",
    "size": 72,
@@ -2789,7 +3962,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 348,
+   "x": 380,
    "y": 160,
    "param": "pedal.level",
    "size": 72,
@@ -2797,7 +3970,7 @@ namespace PanelLayouts
   },
   {
    "type": "lamp",
-   "x": 232,
+   "x": 264,
    "y": 340,
    "w": 20,
    "h": 20,
@@ -2805,7 +3978,7 @@ namespace PanelLayouts
   },
   {
    "type": "switch",
-   "x": 204,
+   "x": 236,
    "y": 420,
    "param": "pedal.bypass",
    "w": 80,
@@ -2819,12 +3992,48 @@ namespace PanelLayouts
  "name": "Channel Strip",
  "kind": "effect",
  "description": "Consolestyle channel strip combining input, gate, compression, three-band equalization and an output fader.",
- "width": 1152,
+ "width": 1216,
  "height": 656,
  "widgets": [
   {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 1216,
+   "h": 656,
+   "color": "#FF141416",
+   "role": "background"
+  },
+  {
+   "type": "rectangle",
+   "x": 0,
+   "y": 0,
+   "w": 32,
+   "h": 656,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 1184,
+   "y": 0,
+   "w": 32,
+   "h": 656,
+   "color": "#FF0C0C0E",
+   "role": "side"
+  },
+  {
+   "type": "rectangle",
+   "x": 32,
+   "y": 0,
+   "w": 1152,
+   "h": 66,
+   "color": "#FF1B1B1E",
+   "role": "header"
+  },
+  {
    "type": "label",
-   "x": 24,
+   "x": 56,
    "y": 16,
    "w": 852,
    "h": 36,
@@ -2834,14 +4043,24 @@ namespace PanelLayouts
   },
   {
    "type": "preset",
-   "x": 908,
+   "x": 940,
    "y": 20,
    "w": 220,
    "h": 28
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 76,
+   "w": 192,
+   "h": 432,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 76,
    "w": 192,
    "h": 432,
@@ -2849,7 +4068,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 72,
+   "x": 104,
    "y": 132,
    "param": "input.gain",
    "size": 80,
@@ -2857,7 +4076,7 @@ namespace PanelLayouts
   },
   {
    "type": "switch",
-   "x": 80,
+   "x": 112,
    "y": 280,
    "param": "input.highpass",
    "w": 72,
@@ -2865,8 +4084,18 @@ namespace PanelLayouts
    "label": "High Pass"
   },
   {
+   "type": "rectangle",
+   "x": 264,
+   "y": 76,
+   "w": 208,
+   "h": 432,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 232,
+   "x": 264,
    "y": 76,
    "w": 208,
    "h": 432,
@@ -2874,7 +4103,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 256,
+   "x": 288,
    "y": 132,
    "param": "gate.threshold",
    "size": 64,
@@ -2882,7 +4111,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 352,
+   "x": 384,
    "y": 132,
    "param": "gate.release",
    "size": 64,
@@ -2890,7 +4119,7 @@ namespace PanelLayouts
   },
   {
    "type": "switch",
-   "x": 300,
+   "x": 332,
    "y": 272,
    "param": "gate.enabled",
    "w": 72,
@@ -2898,8 +4127,18 @@ namespace PanelLayouts
    "label": "Gate On"
   },
   {
+   "type": "rectangle",
+   "x": 488,
+   "y": 76,
+   "w": 224,
+   "h": 432,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 456,
+   "x": 488,
    "y": 76,
    "w": 224,
    "h": 432,
@@ -2907,7 +4146,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 480,
+   "x": 512,
    "y": 132,
    "param": "comp.threshold",
    "size": 72,
@@ -2915,7 +4154,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 580,
+   "x": 612,
    "y": 132,
    "param": "comp.ratio",
    "size": 72,
@@ -2923,7 +4162,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 488,
+   "x": 520,
    "y": 264,
    "param": "comp.attack",
    "size": 60,
@@ -2931,15 +4170,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 588,
+   "x": 620,
    "y": 264,
    "param": "comp.release",
    "size": 60,
    "label": "Release"
   },
   {
+   "type": "rectangle",
+   "x": 728,
+   "y": 76,
+   "w": 296,
+   "h": 432,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 696,
+   "x": 728,
    "y": 76,
    "w": 296,
    "h": 432,
@@ -2947,7 +4196,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 720,
+   "x": 752,
    "y": 132,
    "param": "eq.low_gain",
    "size": 64,
@@ -2955,7 +4204,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 808,
+   "x": 840,
    "y": 132,
    "param": "eq.mid_gain",
    "size": 64,
@@ -2963,7 +4212,7 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 896,
+   "x": 928,
    "y": 132,
    "param": "eq.high_gain",
    "size": 64,
@@ -2971,15 +4220,25 @@ namespace PanelLayouts
   },
   {
    "type": "knob",
-   "x": 808,
+   "x": 840,
    "y": 264,
    "param": "eq.mid_freq",
    "size": 64,
    "label": "Mid Freq"
   },
   {
+   "type": "rectangle",
+   "x": 1040,
+   "y": 76,
+   "w": 120,
+   "h": 432,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 1008,
+   "x": 1040,
    "y": 76,
    "w": 120,
    "h": 432,
@@ -2987,7 +4246,7 @@ namespace PanelLayouts
   },
   {
    "type": "slider",
-   "x": 1048,
+   "x": 1080,
    "y": 132,
    "param": "output.level",
    "w": 40,
@@ -2995,8 +4254,18 @@ namespace PanelLayouts
    "label": "Level"
   },
   {
+   "type": "rectangle",
+   "x": 56,
+   "y": 524,
+   "w": 1104,
+   "h": 104,
+   "color": "#FF1D1E21",
+   "role": "niche",
+   "radius": 8
+  },
+  {
    "type": "group",
-   "x": 24,
+   "x": 56,
    "y": 524,
    "w": 1104,
    "h": 104,
@@ -3004,7 +4273,7 @@ namespace PanelLayouts
   },
   {
    "type": "meter",
-   "x": 48,
+   "x": 80,
    "y": 564,
    "source": "plugin.in L",
    "w": 504,
@@ -3016,7 +4285,7 @@ namespace PanelLayouts
   },
   {
    "type": "meter",
-   "x": 600,
+   "x": 632,
    "y": 564,
    "source": "plugin.out L",
    "w": 504,

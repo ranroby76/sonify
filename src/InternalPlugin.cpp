@@ -168,6 +168,29 @@ bool InternalPlugin::showNativeScreen (const juce::String& title)
    #endif
 }
 
+juce::DocumentWindow* InternalPlugin::getScreenWindow (const juce::String& title, bool& ownsContent, bool& fitsContent)
+{
+   #if FANAN_PLUGIN_WINDOWS
+    if (screenWindow == nullptr)
+    {
+        auto* editor = processor->hasEditor() ? processor->createEditorIfNeeded() : nullptr;
+
+        if (editor == nullptr)
+            return nullptr;
+
+        screenWindow = std::make_unique<ScreenWindow> (*this, title, editor);
+    }
+
+    screenWindow->setName (title);
+    ownsContent = true;
+    fitsContent = true;
+    return screenWindow.get();
+   #else
+    juce::ignoreUnused (title, ownsContent, fitsContent);
+    return nullptr;
+   #endif
+}
+
 void InternalPlugin::hideNativeScreen()
 {
    #if FANAN_PLUGIN_WINDOWS

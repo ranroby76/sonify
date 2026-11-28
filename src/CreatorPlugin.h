@@ -176,6 +176,7 @@ public:
     ScreenKind getScreenKind() const noexcept override                   { return ScreenKind::native; }
     bool showNativeScreen (const juce::String& title) override;
     void hideNativeScreen() override;
+    juce::DocumentWindow* getScreenWindow (const juce::String& title, bool& ownsContent, bool& fitsContent) override;
 
     Requests takeRequests() noexcept override;
     bool getError (juce::String& error) const override;

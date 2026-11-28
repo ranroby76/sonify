@@ -2001,6 +2001,41 @@ void Mixer::playPads (float* left, float* right, int numSamples) noexcept
     }
 }
 
+void Mixer::queueEffects (const std::array<float, numEffectParams>& values, int afterDeck) noexcept
+{
+    const juce::SpinLock::ScopedLockType lock (queueLock);
+    queuedEffects = values;
+    queuedDeck.store (juce::isPositiveAndBelow (afterDeck, maxDecks) ? afterDeck : -1);
+}
+
+void Mixer::cancelQueuedEffects() noexcept
+{
+    const juce::SpinLock::ScopedLockType lock (queueLock);
+    queuedDeck.store (-1);
+}
+
+void Mixer::takeQueuedEffects() noexcept
+{
+    if (queuedDeck.load (std::memory_order_relaxed) < 0)
+        return;
+
+    // Never waits: being written now, it's taken next block.
+    const juce::SpinLock::ScopedTryLockType lock (queueLock);
+
+    if (! lock.isLocked())
+        return;
+
+    const auto d = queuedDeck.load (std::memory_order_relaxed);
+
+    if (d < 0 || decks[static_cast<size_t> (d)].isPlaying())
+        return;
+
+    for (int i = 0; i < numEffectParams; ++i)
+        settings.set (firstEffectParam + i, queuedEffects[static_cast<size_t> (i)]);
+
+    queuedDeck.store (-1);
+}
+
 void Mixer::finish (float* left, float* right, int numSamples, float* phonesLeft, float* phonesRight) noexcept
 {
     const auto n = juce::jmin (numSamples, blockSamples);
@@ -2077,6 +2112,9 @@ void Mixer::finish (float* left, float* right, int numSamples, float* phonesLeft
             anyCued = true;
         }
     }
+
+    // A playlist track's FX waiting for the one going out to end: from this block on.
+    takeQueuedEffects();
 
     // The music makes room for the voices (the effects channel's dynamic EQ).
     ducker.process (musicLeft, musicRight, side.data(), n, settings, settings.isOn (duckOn));

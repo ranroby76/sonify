@@ -283,6 +283,7 @@ private:
     // scale.
     juce::ComboBox meterDisplay;
     ColourSwatchButton meterLow { "Low colour" }, meterMid { "Middle colour" }, meterHigh { "Top colour" }, meterBack { "Background" };
+    ColourSwatchButton registerFill { "Fill" };   // the Register button's fill
     FineSlider meterSegments, meterGlow;
     juce::ToggleButton meterPeakToggle { "Peak hold" }, meterScaleToggle { "dB scale" };
     void showMeter (const GuiWidget&);

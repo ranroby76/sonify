@@ -224,7 +224,7 @@ input[type="range"]:disabled { opacity: 0.4; }
   background-position: calc(100% - 12px) 9px, calc(100% - 8px) 9px; background-size: 4px 4px; background-repeat: no-repeat;
 }
 .track-midi:hover { border-color: #55585e; }
-.track.audio .track-midi, body.tracks-small .track-midi, body.automation-view .track .track-midi { display: none; }
+.track.audio .track-midi, body.automation-view .track .track-midi { display: none; }
 .midi-menu { min-width: 230px; }
 /* The track filter (hub-tracks.js): its button by +, lit while tracks are hidden, and its list. */
 .track-filter { gap: 3px; }
@@ -255,16 +255,26 @@ body.second-ruler #tracklist-header { align-items: flex-start; padding-top: 5px;
 .midi-detail { flex: none; max-width: 45%; padding-left: 8px; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .midi-empty { padding: 4px 12px 6px; color: var(--muted); font-size: 12px; }
 body.tracks-small .track { height: 56px; }
-body.tracks-small .track-body { grid-template-rows: 22px 5px 16px; row-gap: 3px; padding-top: 5px; padding-bottom: 5px; }
-body.tracks-small .pan-row, body.tracks-small .track-instrument { display: none; }
 body.tracks-large .track { height: 190px; }
 .track .track-input-row { display: none; }
 .track.audio .track-input-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .track.audio .track-instrument { display: none; }
-body.tracks-small .track.audio .track-input-row { display: none; }
-.track-input {
-  flex: 1; min-width: 0; height: 22px; border: 1px solid var(--line); border-radius: 3px; background: var(--inset); color: var(--text); font-size: 12px;
+/* An audio track's two lists, each with its label on the left: source. (the inputs and tracks it
+   hears and records, several at once) above, automa. (what its envelope controls) below. */
+.track-row-label { flex: none; width: 46px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.track:not(.audio) .track-row-label { display: none; }
+.track-source {
+  flex: 1; height: 22px; min-width: 0; padding: 0 22px 0 7px; border: 1px solid var(--line); border-radius: 3px; background: var(--inset); color: var(--text);
+  font-size: 12px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 12px) 9px, calc(100% - 8px) 9px; background-size: 4px 4px; background-repeat: no-repeat;
 }
+.track-source:hover { border-color: #55585e; }
+.track-source:disabled { opacity: 0.4; cursor: default; }
+.source-menu { min-width: 250px; max-height: 70vh; overflow-y: auto; }
+#insp-source { display: block; width: 100%; }
+.track.audio .track-auto-row { display: flex; }
+body:not(.automation-view) .track.fit-small.audio .track-auto-row { display: none; }
 /* An audio track's channel: mono (one circle) or stereo (two), beside its input. */
 .tbtn.track-mode { flex: none; width: 26px; height: 22px; color: var(--bright); }
 .tbtn.track-mode svg { width: 15px; height: 15px; }
@@ -273,7 +283,7 @@ body.tracks-small .track.audio .track-input-row { display: none; }
 .tbtn.polarity { flex: none; width: 22px; height: 22px; padding: 0; font-size: 13px; }
 .tbtn.polarity[aria-pressed="true"] { background: #2d6fb8; color: #fff; border-color: #2d6fb8; }
 .strip-io .tbtn.polarity { width: 18px; height: 20px; margin-left: 2px; font-size: 11px; }
-.tbtn:disabled, .track-instrument:disabled, .track-input:disabled, .track-midi:disabled { opacity: 0.4; cursor: default; }
+.tbtn:disabled, .track-instrument:disabled, .track-midi:disabled { opacity: 0.4; cursor: default; }
 .tbtn:disabled:hover { border-color: #4a4d53; }
 
 /* ------------------------------------------------------------------ the top bar and the studios */
@@ -327,7 +337,7 @@ body.tracks-small .track.audio .track-input-row { display: none; }
 /* A studio other than the Studio in front: the DAW's own parts step aside; the transport stays,
    so the song plays and records from every studio. */
 body.page-mode #menubar, body.page-mode #workspace, body.page-mode #editor, body.page-mode #audio-editor,
-body.page-mode #console, body.page-mode #screens { display: none !important; }
+body.page-mode #console, body.page-mode #fxchain, body.page-mode #screens { display: none !important; }
 body.page-mode:not(.board-mode) #toolbar { display: none !important; }
 
 /* The studios' pages, under the top bar. */
@@ -425,16 +435,40 @@ body.board-mode #toolbar { justify-content: flex-end; }
 .board-strips { flex: 1 1 auto; min-width: 0; display: flex; align-items: stretch; overflow: auto;
   background: repeating-linear-gradient(90deg, #262d34 0 2px, #222930 2px 6px); }
 .board-empty { align-self: flex-start; margin: 24px; max-width: 40ch; color: var(--legend-dim); font-family: system-ui, sans-serif; font-size: 13px; }
-.board-legend, .bs { flex: none; display: grid; grid-template-rows: var(--rows); min-height: 1036px; }
-.board-legend { position: sticky; left: 0; z-index: 2; width: 62px; background: #252c33; border-right: 1px solid var(--seam); }
+.board-legend { display: none; }
+.bs { flex: none; display: flex; flex-direction: column; min-height: 100%; }
 .bl { display: flex; align-items: center; justify-content: flex-end; padding-right: 9px; border-bottom: 1px solid rgba(0, 0, 0, .2);
   color: var(--legend-dim); font-size: 11px; }
 .bl.r-preamp { grid-row: 1; } .bl.r-filter { grid-row: 2; } .bl.r-eq { grid-row: 3 / 7; } .bl.r-dyn { grid-row: 7 / 10; } .bl.r-deq { grid-row: 10 / 16; }
 .bl.r-sends { grid-row: 16; } .bl.r-pan { grid-row: 17; } .bl.r-buttons { grid-row: 18; } .bl.r-fader { grid-row: 19 / 21; }
 
-.bs { width: 94px; border-left: 1px solid #1b2025; border-right: 1px solid #3b4550;
+.bs { width: 141px; border-left: 1px solid #1b2025; border-right: 1px solid #3b4550;
   background: linear-gradient(90deg, #293037, #313a43 50%, #293037); }
-.bs-cell { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; border-bottom: 1px solid rgba(0, 0, 0, .2); }
+.bs-cell { flex: none; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; border-bottom: 1px solid rgba(0, 0, 0, .2); }
+/* Each row's height (the knobs half as big again as they were). */
+.bs-cell.r-preamp { height: 80px; } .bs-cell.r-filter { height: 62px; }
+.bs-cell.r-hf, .bs-cell.r-hmf, .bs-cell.r-lmf, .bs-cell.r-lf, .bs-cell.r-dyn1, .bs-cell.r-dyn2,
+.bs-cell.r-deq1, .bs-cell.r-deq2, .bs-cell.r-deq3, .bs-cell.r-deq4, .bs-cell.r-sends, .bs-cell.r-pan { height: 70px; }
+.bs-cell.r-dyn3 { height: 36px; } .bs-cell.r-deq5 { height: 62px; } .bs-cell.r-deq6 { height: 32px; }
+.bs-cell.r-buttons { height: 32px; } .bs-cell.r-name { height: 34px; }
+.bs-cell.r-fader { flex: 1 0 200px; }
+/* An effect's header bar: its name, a click opens or closes it on every strip; it parts the effects too. */
+.bsec { flex: none; display: flex; flex-direction: column; }
+.bsec-head {
+  flex: none; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: none;
+  border-top: 1px solid #46515c; border-bottom: 1px solid #12161a; background: linear-gradient(#3a434c, #2c343b);
+  color: var(--legend); font-family: inherit; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; text-align: left;
+}
+.bsec-head:hover { background: linear-gradient(#444e58, #333c44); color: #fff; }
+.bsec-head:focus-visible { outline: 2px solid #ffd27a; outline-offset: -2px; }
+.bsec-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bsec-name::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; background: var(--sec, #8d98a3); }
+.bsec-arrow { flex: none; width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform .15s; opacity: .8; }
+.bsec.open .bsec-arrow { transform: rotate(45deg) translate(-2px, -2px); }
+.bsec-body { display: none; }
+.bsec.open .bsec-body { display: flex; flex-direction: column; }
+.bsec-preamp { --sec: #aab4be; } .bsec-filter { --sec: #b9ab92; } .bsec-eq { --sec: #d06a5c; }
+.bsec-dyn { --sec: #e0a245; } .bsec-deq { --sec: #4fb3aa; } .bsec-sends { --sec: #e8e0c8; }
 .bs-cell.r-hf, .bs-cell.r-hmf, .bs-cell.r-lmf, .bs-cell.r-lf { background: rgba(0, 0, 0, .1); }
 .bs-cell.r-dyn1, .bs-cell.r-dyn2, .bs-cell.r-dyn3 { background: rgba(201, 138, 44, .05); }
 .bs-cell.r-deq1, .bs-cell.r-deq2, .bs-cell.r-deq5, .bs-cell.r-deq6 { background: rgba(63, 148, 143, .07); }
@@ -459,6 +493,10 @@ body.board-mode #toolbar { justify-content: flex-end; }
 .bk { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 40px; cursor: ns-resize; touch-action: none; user-select: none; outline: none; }
 .bk svg { width: 31px; height: 31px; overflow: visible; }
 .bk.freq svg, .bk.small svg { width: 25px; height: 25px; }
+.bs .bk { width: 60px; }
+.bs .bk svg { width: 46px; height: 46px; }
+.bs .bk.freq svg, .bs .bk.small svg { width: 37px; height: 37px; }
+.bs .bk-label { max-width: 66px; font-size: 11px; }
 .bk-ticks { fill: none; stroke: var(--legend-dim); stroke-width: 1.1; opacity: .75; }
 .bk-ticks.detents { stroke-width: 1.6; opacity: .9; }
 .bk-centre { fill: var(--legend); }
@@ -1150,7 +1188,7 @@ body.booting #start-page { display: none !important; }
 /* ------------------------------------------------------------------ automation */
 .track-auto-row { display: none; gap: 4px; align-items: center; }
 body.automation-view .track-auto-row { display: flex; }
-body.automation-view .track .track-instrument, body.automation-view .track.audio .track-input-row { display: none; }
+body.automation-view .track .track-instrument { display: none; }
 .track-auto { flex: 1; min-width: 0; height: 22px; border: 1px solid #6b5a2a; border-radius: 3px; background: var(--inset); color: #ffd166; font-size: 12px; }
 .track-auto-mode { width: 30px; }
 .track-auto-mode[aria-pressed="true"] { background: #6b5a2a; color: #ffd166; }
@@ -1166,7 +1204,6 @@ body.automation-view .track .track-instrument, body.automation-view .track.audio
 /* The header's automation button stays in Automation View (its menu turns the view off); the
    row's own mode button gives way to it. */
 .track-auto-row .track-auto-mode { display: none; }
-body.tracks-small.automation-view .track-auto-row { display: flex; }
 body.automation-view .track.fit-small .track-auto-row { display: flex; }
 
 /* ------------------------------------------------------------------ plugin screens */
@@ -1343,7 +1380,7 @@ body.automation-view .track.fit-small .track-auto-row { display: flex; }
 .track.selected .tbtn:not([aria-pressed="true"]) { background: #eef0f2; border-color: #8d9096; color: #141518; }
 .track.selected .tbtn:not([aria-pressed="true"]):hover { border-color: #55585e; }
 .track.selected .tbtn.arm:not([aria-pressed="true"]) { color: #c9252c; }
-.track.selected .track-instrument, .track.selected .track-input, .track.selected .track-midi, .track.selected .track-auto {
+.track.selected .track-instrument, .track.selected .track-source, .track.selected .track-midi, .track.selected .track-auto {
   background-color: #f5f6f8; color: #141518; border-color: #8d9096; color-scheme: light;
 }
 .track.selected .track-fader input[type="range"]::-webkit-slider-runnable-track { background: #9ea1a7; }
@@ -2089,6 +2126,48 @@ body.hide-audio-editor #audio-editor { display: none; }
 #editor.empty #editor-body { display: none; }
 #editor.empty #editor-empty { display: block; }
 
+/* ------------------------------------------------------------------ FX chain (hub-fxchain.js) */
+#fxchain {
+  flex: none; height: clamp(260px, 42vh, 420px); display: flex; flex-direction: column; min-height: 0; position: relative;
+  background: #1a1b1e; border-bottom: 1px solid var(--line);
+}
+body.hide-fxchain #fxchain { display: none; }
+.fxchain-bar { flex: none; display: flex; align-items: baseline; gap: 12px; padding: 7px 10px 0; min-width: 0; }
+.fxchain-bar .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fxchain-title { flex: none; font-weight: 700; color: var(--bright); max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxchain-empty { margin: 14px 12px; color: var(--muted); }
+.fxchain-empty[hidden] { display: none; }
+/* The row: always room for its scrollbar, so the cards' height doesn't jump as it comes and goes. */
+.fxchain-row {
+  flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 8px; padding: 8px;
+  overflow-x: scroll; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: #4b5160 transparent;
+}
+.fxc-card {
+  flex: none; display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  border: 1px solid #34363c; border-radius: 6px; background: #222327;
+}
+.fxc-card.fxc-midi { border-color: #3a3550; }
+.fxc-card.bypassed .fxc-screen { opacity: 0.55; }
+.fxc-head { flex: none; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 5px; border-bottom: 1px solid #303237; background: #2a2b30; }
+.fxc-power, .fxc-window, .fxc-fold, .fxc-remove {
+  flex: none; width: 20px; height: 20px; display: grid; place-items: center; padding: 0;
+  border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted);
+}
+.fxc-power svg, .fxc-window svg, .fxc-fold svg, .fxc-remove svg { width: 11px; height: 11px; fill: currentColor; }
+.fxc-window svg { fill: none; }
+.fxc-power:hover, .fxc-window:hover, .fxc-fold:hover { border-color: var(--line2); color: var(--bright); }
+.fxc-remove:hover { border-color: #8a2f37; color: #ff8f97; }
+.fxc-power[aria-pressed="true"] { color: #46a758; }
+.fxc-tag { flex: none; padding: 1px 4px; border-radius: 3px; background: #33353b; color: var(--muted); font-size: 9px; font-weight: 800; letter-spacing: 0.04em; }
+.fxc-midi .fxc-tag { background: #3a3550; color: #b9a8ff; }
+.fxc-name { flex: 1; min-width: 0; color: var(--bright); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxc-screen { flex: 1; min-height: 0; position: relative; }
+/* A plugin's screen (Sonify lays it over this place): dark while it comes. */
+.fxc-screen.fxc-lent { flex: none; background: #17181b; }
+.fxc-screen.fxc-page { overflow-y: auto; overflow-x: hidden; }
+.fxc-screen.fxc-note { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
+.fxc-screen.fxc-note p { margin: 0; }
+
 /* ------------------------------------------------------------------ console */
 #console {
   flex: none; height: clamp(260px, 42vh, 400px); display: flex; min-height: 0;
@@ -2137,12 +2216,13 @@ body.hide-audio-editor #audio-editor { display: none; }
 /* The expand toggle, beside the keyboard icon: the strip doubles, its right half shows the
    inserts (above) and the sends (below), like Fender Studio's expanded channel. */
 .strip-expand {
-  width: 16px; height: 16px; padding: 0; margin-left: 2px; border: none; border-radius: 3px; background: transparent;
-  color: var(--muted); display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  width: 24px; height: 16px; padding: 0; margin-left: 2px; border: none; border-radius: 3px; background: transparent;
+  color: #f5c518; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
 }
-.strip-number .strip-expand svg { width: 11px; height: 11px; transition: transform 0.15s ease; }
-.strip-expand:hover { color: var(--bright); background: #3a3c41; }
-.strip-expand[aria-pressed="true"] { color: var(--accent); }
+/* Yellow, so it's easy to find on every strip (open or closed). */
+.strip-number .strip-expand svg { width: 20px; height: 13px; transition: transform 0.15s ease; }
+.strip-expand:hover { color: #ffe066; background: #3a3c41; }
+.strip-expand[aria-pressed="true"] { color: #f5c518; }
 .strip-number .strip-expand[aria-pressed="true"] svg { transform: scaleX(-1); }
 .strip.expanded {
   width: 240px; grid-template-columns: 72px minmax(0, 1fr); column-gap: 3px;
@@ -2808,11 +2888,10 @@ body.reordering, body.reordering * { cursor: grabbing !important; }
 #audio-editor.slicing #audio-wave { cursor: copy; }
 #audio-editor.slicing.on-cut #audio-wave { cursor: ew-resize; }
 
-/* Tiny tracks: the header's top row alone (number, M, S, record, monitor, freeze, name). */
+/* The Track sizes (body classes) give rows with no height of their own theirs; what a header shows
+   follows its row's real height (fit-small, fit-tiny: hub-tracks.js), whatever the size, zoom or drag. */
 body.tracks-tiny .track { height: 30px; }
-body.tracks-tiny .track-body { grid-template-rows: 22px; padding-top: 4px; padding-bottom: 4px; }
-body.tracks-tiny .track-body > :not(.track-top) { display: none !important; }
-/* A row the height zoom (or a drag) makes short shows less, as the small and tiny sizes do. */
+/* Short (small, or zoomed or dragged short): no pan, instrument, MIDI or source row. Tiny: the top row alone. */
 .track.fit-small .track-midi, .track.fit-small .pan-row, .track.fit-small .track-instrument,
 .track.fit-small.audio .track-input-row { display: none; }
 .track.fit-small .track-body { grid-template-rows: 22px 5px 16px; row-gap: 3px; padding-top: 5px; padding-bottom: 5px; }
