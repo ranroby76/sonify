@@ -9,6 +9,7 @@
 
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 //==============================================================================
@@ -80,8 +81,10 @@ public:
 
     /** Where a request comes from. Spoken ones are marked with a mic on the page, and the AI is
         told: from the recording room (voice control: the musician hears only beeps, so it acts
-        without asking whenever it can), or into the phone (Sonify Remote: they read the reply). */
-    enum class Origin { typed, voice, phoneVoice };
+        without asking whenever it can), or into the phone (Sonify Remote: they read the reply).
+        phone: typed on the phone. Both phone ones are away from Sonify's screen: its Yes/No
+        questions are asked in the reply instead (AiTools::setFromPhone). */
+    enum class Origin { typed, voice, phoneVoice, phone };
 
     /** studio: the studio the user flagged the request with (Sonify AI's flag: "Analog Board",
         "Song Builder Blocks"...), or none. The AI is told, and the page shows it on the request.
@@ -92,6 +95,11 @@ public:
 
     /** A note in the conversation (from Sonify, not the AI): something that couldn't be sent. */
     void addNotice (const juce::String& text);
+
+    /** Sonify, not the user, brings the AI back to something it said it would do once a
+        background job was done (split_stems' then): note shows in the conversation, and the
+        request goes as Sonify's. While a request is under way it waits for it to end. */
+    void resume (const juce::String& note, const juce::String& instruction);
 
     /** Stops after the step that's running. */
     void stop();
@@ -179,6 +187,7 @@ private:
     int turnStart = 0;                 // where the request under way begins in messages
     int requestEntry = -1;             // its entry in entries (notices may come after it while it runs)
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+    std::vector<std::pair<juce::String, juce::String>> resumes;   // resume()s waiting for the request under way
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AiAgent)
 };

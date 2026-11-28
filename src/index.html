@@ -1589,10 +1589,108 @@
       <div class="remote-title" id="remote-away-title" hidden>Away</div>
       <div id="remote-status" class="voice-status"></div>
     </div>
+    <!-- Which AI answers (hub-ai.js, AiBrain): Fanan AI, a local model on this computer, or the user's own Anthropic key. -->
+    <div id="ai-brain" class="ai-brain" hidden>
+      <div class="ai-brain-head">
+        <span class="remote-title">Who answers</span>
+        <span class="spacer"></span>
+        <button id="ai-brain-close" class="plain-button small" type="button">Done</button>
+      </div>
+      <div class="ai-brain-kinds" role="radiogroup" aria-label="Which AI answers">
+        <label class="ai-brain-kind"><input type="radio" name="ai-brain-kind" value="fanan">
+          <span><b>Fanan AI</b> Fanan's servers, with your Fanan credits. Works on any computer.</span></label>
+        <label class="ai-brain-kind"><input type="radio" name="ai-brain-kind" value="local">
+          <span><b>Local model</b> An AI on this computer (Ollama, LM Studio…). Free, works offline, and your song never leaves the computer. Needs a strong computer.</span></label>
+        <label class="ai-brain-kind"><input type="radio" name="ai-brain-kind" value="ownKey">
+          <span><b>Your Anthropic key</b> Straight to Anthropic, billed to your own Anthropic account. No Fanan credits.</span></label>
+      </div>
+      <div id="ai-brain-local" class="ai-brain-part" hidden>
+        <div class="ai-brain-row">
+          <label for="ai-brain-server">Server</label>
+          <select id="ai-brain-server">
+            <option value="ollama">Ollama</option>
+            <option value="openai">LM Studio, or another (OpenAI style)</option>
+          </select>
+        </div>
+        <div class="ai-brain-row">
+          <label for="ai-brain-url">Address</label>
+          <input id="ai-brain-url" type="text" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="ai-brain-row">
+          <label for="ai-brain-model">Model</label>
+          <select id="ai-brain-model"></select>
+          <button id="ai-brain-refresh" class="plain-button small" type="button" title="Ask the server which models it has">Refresh</button>
+        </div>
+        <div class="ai-brain-row" id="ai-brain-context-row">
+          <label for="ai-brain-context">Room</label>
+          <select id="ai-brain-context" title="How much the model can hold at once. The guide and the tools take about 12,000 tokens before you say anything: 32k is a good start, more uses more memory.">
+            <option value="16384">16k tokens</option>
+            <option value="32768">32k tokens</option>
+            <option value="65536">64k tokens</option>
+            <option value="131072">128k tokens</option>
+          </select>
+        </div>
+        <p class="ai-brain-note">Pick a model that's good at calling tools: 20–30B ones work best (a 16–24 GB graphics card, or a Mac with 32 GB). Smaller ones manage simple requests, slowly. The Device Studio and the Plugins Creator Studio's builder stay with Fanan AI.</p>
+      </div>
+      <div id="ai-brain-key" class="ai-brain-part" hidden>
+        <div class="ai-brain-row">
+          <label for="ai-brain-apikey">API key</label>
+          <input id="ai-brain-apikey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+          <button id="ai-brain-savekey" class="plain-button small" type="button">Save</button>
+        </div>
+        <div class="ai-brain-row">
+          <span id="ai-brain-keyhint" class="ai-brain-note"></span>
+          <span class="spacer"></span>
+          <button id="ai-brain-removekey" class="plain-button small" type="button">Remove key</button>
+        </div>
+        <p class="ai-brain-note">The key stays on this computer. Get one at console.anthropic.com. Everyday requests use Claude Sonnet, Deep (and long requests) Claude Opus, the Guide Claude Haiku.</p>
+      </div>
+      <div class="ai-brain-row">
+        <button id="ai-brain-test" class="plain-button small" type="button">Test</button>
+        <span id="ai-brain-result" class="ai-brain-note" dir="auto"></span>
+      </div>
+      <!-- Sonify for other AI apps (McpServer): off until turned on; this computer only. -->
+      <div class="ai-brain-part ai-mcp">
+        <label class="ai-brain-row" title="Let an AI app on this computer (Claude Desktop, Claude Code, an IDE) drive Sonify with Fanan AI's tools">
+          <input id="ai-mcp-on" type="checkbox">
+          <span><b>Let other AI apps use Sonify</b> (MCP, on this computer only)</span>
+        </label>
+        <div id="ai-mcp-details" class="ai-brain-part" hidden>
+          <div class="ai-brain-row"><label>Address</label><input id="ai-mcp-url" type="text" readonly></div>
+          <div class="ai-brain-row"><label>Token</label><input id="ai-mcp-token" type="password" readonly>
+            <button id="ai-mcp-copy" class="plain-button small" type="button" title="Copy the settings an app needs (address and token)">Copy setup</button>
+            <button id="ai-mcp-new" class="plain-button small" type="button" title="A new token: apps given the old one can't connect any more">New token</button>
+          </div>
+          <span id="ai-mcp-status" class="ai-brain-note" dir="auto"></span>
+        </div>
+      </div>
+    </div>
+    <!-- The plan of a long request, versions of a part to pick from, and the song's memory (hub-ai.js). -->
+    <div id="ai-plan" class="ai-plan" hidden></div>
+    <div id="ai-versions" class="ai-versions" hidden></div>
+    <div id="ai-memory" class="ai-brain ai-memory" hidden>
+      <div class="ai-brain-head">
+        <span class="remote-title">The song's memory</span>
+        <span class="spacer"></span>
+        <button id="ai-memory-close" class="plain-button small" type="button">Close</button>
+      </div>
+      <p class="ai-brain-note">What Fanan AI keeps in mind for this song (saved in the song's file, sent with every request). Fanan AI adds to it when you ask it to remember something.</p>
+      <textarea id="ai-memory-text" rows="5" spellcheck="true" dir="auto" placeholder="Nothing yet. e.g. Dark synthwave, 100 BPM. The vocal is the star."></textarea>
+      <div class="ai-brain-row">
+        <button id="ai-memory-save" class="plain-button small primary" type="button">Save</button>
+        <button id="ai-memory-clear" class="plain-button small" type="button">Clear</button>
+        <span class="spacer"></span>
+        <button id="ai-memory-skills" class="plain-button small" type="button" title="Your own instructions for Fanan AI: a .md file each, used with /its-name">My skills folder</button>
+      </div>
+    </div>
     <div class="ai-composer">
-      <textarea id="ai-input" rows="3" placeholder="Ask Fanan AI…" aria-label="Ask Fanan AI" spellcheck="true"></textarea>
+      <div id="ai-slash" class="ai-slash" role="listbox" aria-label="Commands" hidden></div>
+      <textarea id="ai-input" rows="3" placeholder="Ask Fanan AI… (/ for commands)" aria-label="Ask Fanan AI" spellcheck="true"></textarea>
       <div class="ai-buttons">
         <span id="ai-credits" class="ai-credits"></span>
+        <button id="ai-brain-button" class="ai-gear" type="button" title="Who answers: Fanan AI, a local model, or your own Anthropic key" aria-label="AI settings" aria-expanded="false">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </button>
         <label id="ai-flag-box" class="ai-flag" title="Flag the request with the studio it's about, so Fanan AI takes it in that studio's terms (a choice, not a must)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 14.5V2M3.5 2.5h8.2l-1.8 3 1.8 3H3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg>
           <select id="ai-flag" aria-label="Which studio the request is about">
@@ -1606,6 +1704,10 @@
             <option value="Web Browser" data-colour="#4cc3bd">Web Browser</option>
           </select>
         </label>
+        <button id="ai-memory-button" class="ai-gear" type="button" title="The song's memory: what Fanan AI keeps in mind for this song" aria-label="The song's memory" aria-expanded="false">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.8h6.2L13 4.6v9.6H4z M10 1.8v3h3 M6 8h5 M6 10.5h5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        </button>
+        <button id="ai-tutor" class="ai-deep" type="button" aria-pressed="false" title="Show me: Fanan AI points at the screen and teaches you how, instead of doing it">Show me</button>
         <button id="ai-deep" class="ai-deep" type="button" aria-pressed="false">Deep</button>
         <button id="ai-clear" class="plain-button small" type="button" title="Start a new conversation">New chat</button>
         <button id="ai-stop" class="plain-button small" type="button" hidden>Stop</button>

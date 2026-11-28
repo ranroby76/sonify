@@ -3061,6 +3061,7 @@
 
   Hub.arrange = {
     view,
+    rangeSelection: () => rangeSel ? { ...rangeSel, trackIds: Hub.state.tracks.slice(rangeSel.top, rangeSel.bottom + 1).map((t) => t.id) } : null,
     getView,
     applyView,
     ppqAt,

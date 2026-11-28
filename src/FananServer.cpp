@@ -588,6 +588,13 @@ void FananServer::signOut (Done done)
 //==============================================================================
 void FananServer::chat (const juce::var& request, Done done)
 {
+    // The AI the user chose in place of Fanan AI (a local model, their own key) answers it.
+    if (auto* chosen = chatRouteFor (request.getProperty ("mode", {}).toString()))
+    {
+        chosen->chat (request, std::move (done));
+        return;
+    }
+
     ask (chatFunction, false, request, std::move (done));
 }
 

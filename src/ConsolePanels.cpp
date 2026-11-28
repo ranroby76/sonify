@@ -437,28 +437,31 @@ bool layoutFor (const juce::String& name, Layout& L)
 
     if (name == "sweetener")
     {
-        // Four stages as columns: its IN button on one line, its two knobs on the two row lines.
+        // Four stages as columns: its meter (how much it's taking, 0 to 12 dB) at the top, its IN
+        // button under it, its two knobs on the two row lines.
         L.model = "MODEL SX-4S"; L.title = "FOUR STAGE SWEETENER";
-        const int buttons = 148, k1 = 262, k2 = k1 + Grid::rowPitch;
-        Grid g (L, { 140, 140, 140, 140, 140 }, { buttons, k1, k2 });
+        const int meters = 182, buttons = 268, k1 = 382, k2 = k1 + Grid::rowPitch;
+        Grid g (L, { 170, 170, 170, 170, 150 }, { meters, buttons, k1, k2 });
         const char* const titles[4] = { "SOFTEN", "PEAK", "TAME", "ROUND" };
         const char* const on[4] = { "Soften", "Peak", "Tame", "Round" };
+        const char* const sources[4] = { "sweet.soften", "sweet.peak", "sweet.tame", "sweet.round" };
         for (int c = 0; c < 4; ++c)
         {
             g.frame (c, c, 96, k2 + Grid::below, titles[c]);
-            g.button (c, 0, 0, 0, on[c], -1, "IN", true);
+            g.vu (c, c, 0, sources[c], GrSource::perTwelve, "GR", { "12", "6", "3", "1", "0" }, 150, 100);
+            g.button (c, 1, 0, 0, on[c], -1, "IN", true);
         }
         g.frame (4, 4, 96, k2 + Grid::below, "OUTPUT");
-        g.knob (0, 1, "Soften Amount", S::small, M::blue, "AMOUNT %", { "SHARP", "", "0", "", "SOFT" });
-        g.knob (0, 2, "Soften Time", S::small, M::slate, "TIME ms", { "1", "10", "150" });
-        g.knob (1, 1, "Peak Ceiling", S::small, M::red, "CEILING dB", { "3", "12", "24" });
-        g.knob (1, 2, "Peak Ratio", S::small, M::slate, "RATIO", { "1", "4", "20" });
-        g.knob (2, 1, "Tame Depth", S::small, M::red, "DEPTH dB", { "0", "6", "12" });
-        g.knob (2, 2, "Tame Freq", S::small, M::slate, "FREQ kHz", { "1.5", "4", "8" });
-        g.knob (3, 1, "Round Drive", S::small, M::red, "DRIVE %", pct3);
-        g.knob (3, 2, "Round Mix", S::small, M::blue, "ROUND MIX %", dryWet);
-        g.knob (4, 1, "Mix", S::large, M::blue, "MIX %", { "DRY", "", "50", "", "WET" });
-        g.led (4, 2, 14);
+        g.knob (0, 2, "Soften Amount", S::small, M::blue, "AMOUNT %", { "SHARP", "", "0", "", "SOFT" });
+        g.knob (0, 3, "Soften Time", S::small, M::slate, "TIME ms", { "1", "10", "150" });
+        g.knob (1, 2, "Peak Ceiling", S::small, M::red, "CEILING dB", { "3", "12", "24" });
+        g.knob (1, 3, "Peak Ratio", S::small, M::slate, "RATIO", { "1", "4", "20" });
+        g.knob (2, 2, "Tame Depth", S::small, M::red, "DEPTH dB", { "0", "6", "12" });
+        g.knob (2, 3, "Tame Freq", S::small, M::slate, "FREQ kHz", { "1.5", "4", "8" });
+        g.knob (3, 2, "Round Drive", S::small, M::red, "DRIVE %", pct3);
+        g.knob (3, 3, "Round Mix", S::small, M::blue, "ROUND MIX %", dryWet);
+        g.knob (4, 2, "Mix", S::large, M::blue, "MIX %", { "DRY", "", "50", "", "WET" });
+        g.led (4, 3, 14);
         return true;
     }
 

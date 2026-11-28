@@ -59,8 +59,7 @@ namespace
         // Tools that only look: they don't change the song.
         bool looksOnly (const juce::String& name) override
         {
-            return name == "get_song" || name == "get_clip" || name == "find_plugins" || name == "get_plugin_params"
-                || name == "get_board" || name == "app_features";
+            return AiTools::looksOnly (name);
         }
 
     private:
@@ -173,6 +172,10 @@ void AiAgent::trimConversation()
 
 juce::String AiAgent::whyNotSent() const
 {
+    // The AI the user chose in place of Fanan AI (a local model, their own key) has its own needs.
+    if (const auto* chosen = server.chatRouteFor (getMode()))
+        return chosen->whyNotSent();
+
     // Nothing is sent (or charged) unless Fanan's server can take it.
     if (! server.isConfigured())
         return "Fanan AI isn't set up in this build yet.";
@@ -217,7 +220,7 @@ void AiAgent::send (const juce::String& text, Origin origin, const juce::String&
     // The request shows in the conversation even when it can't go, so its words aren't lost.
     addEntry ("user", request);
 
-    if (origin != Origin::typed)
+    if (origin == Origin::voice || origin == Origin::phoneVoice)
         entries.getReference (entries.size() - 1).getDynamicObject()->setProperty ("spoken", true);
 
     const auto flag = studio.trim();
@@ -243,6 +246,7 @@ void AiAgent::send (const juce::String& text, Origin origin, const juce::String&
     // flagged one ("Sonify's studios").
     const auto marker = origin == Origin::voice      ? juce::String ("(Spoken from the recording room) ")
                       : origin == Origin::phoneVoice ? juce::String ("(Spoken into the phone) ")
+                      : origin == Origin::phone      ? juce::String ("(Sent from the phone) ")
                                                      : juce::String();
     const auto flagged = flag.isNotEmpty() ? "(For the " + flag + ") " : juce::String();
     messages.add (makeMessage ("user", flagged + marker + request + context));
@@ -554,6 +558,59 @@ void AiAgent::finish (Outcome outcome, const juce::String& notice, const juce::S
 
     if (hooks.requestEnded) hooks.requestEnded (requestText, changed);
     notify();
+
+    // Something Sonify came back with while this request went on: now.
+    if (! resumes.empty())
+    {
+        const auto next = resumes.front();
+        resumes.erase (resumes.begin());
+        juce::MessageManager::callAsync ([this, stillHere = alive, next]
+        {
+            if (*stillHere)
+                resume (next.first, next.second);
+        });
+    }
+}
+
+void AiAgent::resume (const juce::String& note, const juce::String& instruction)
+{
+    if (instruction.trim().isEmpty())
+        return;
+
+    if (busy)
+    {
+        if (resumes.size() < 4)
+            resumes.push_back ({ note, instruction });
+
+        return;
+    }
+
+    addEntry ("notice", note);
+
+    if (const auto why = whyNotSent(); why.isNotEmpty())
+    {
+        addEntry ("notice", why);
+        lastOutcome = Outcome::problem;
+        notify();
+        return;
+    }
+
+    trimConversation();
+    turnStart = messages.size();
+    messages.add (makeMessage ("user", "(From Sonify, not the user: " + note + ") Carry on now with what you said you'd do then: "
+                                       + instruction.trim() + ". Look at the song first (get_song)."));
+
+    busy = true;
+    stopping = false;
+    changed = false;
+    lastOutcome = Outcome::none;
+    steps = 0;
+    requestText = note;
+    requestEntry = -1;
+
+    if (hooks.requestStarted) hooks.requestStarted (note);
+    notify();
+    callModel();
 }
 
 void AiAgent::stop()

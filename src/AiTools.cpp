@@ -39,11 +39,11 @@ namespace
 
     // The tool list, as the model reads it.
     const char* toolJson = R"json([
-{"name":"get_song","description":"The whole song at a glance: tempo, time signature, transport, Main's inserts, every track and FX channel with its id, instrument, inserts (with ids), sends, MIDI inputs and clips. Call it first, and again after changes when you need fresh ids.","input_schema":{"type":"object","properties":{}}},
+{"name":"get_song","description":"The whole song at a glance: tempo, time signature, transport, Main's inserts, every track and FX channel with its id, instrument, inserts (with ids), sends, MIDI inputs and clips; selection (what the user had picked when they asked: clips, a range of bars and tracks, the piano roll's open clip and selected notes) when there is one; song_blocks and song_block_order (the named sections) when the song has them. When the user says \"this\", \"these\" or \"here\", they mean the selection. Call it first, and again after changes when you need fresh ids.","input_schema":{"type":"object","properties":{}}},
 {"name":"get_clip","description":"The notes of one MIDI clip: pitch, start and length in beats from the clip's start, velocity 1-127.","input_schema":{"type":"object","properties":{"track_id":{"type":"integer"},"clip_id":{"type":"integer"}},"required":["track_id","clip_id"]}},
 {"name":"find_plugins","description":"Search the user's installed plugins by name, vendor or type (e.g. 'serum', 'compressor', 'reverb valhalla'). Use the returned name (or file and plugin_id) to load one.","input_schema":{"type":"object","properties":{"query":{"type":"string"},"kind":{"type":"string","enum":["instrument","effect","any"]}},"required":["query"]}},
 {"name":"add_track","description":"Add a track. kind: instrument (plays MIDI through an instrument plugin), audio (plays and records audio). For effect returns use add_fx_channel.","input_schema":{"type":"object","properties":{"kind":{"type":"string","enum":["instrument","audio"]},"name":{"type":"string"}},"required":["kind"]}},
-{"name":"remove_track","description":"Remove a track or FX channel. For one the user made, Sonify asks the user itself (Yes or No) before it goes; if they say no, it stays: don't ask again unless they bring it up.","input_schema":{"type":"object","properties":{"track_id":{"type":"integer"}},"required":["track_id"]}},
+{"name":"remove_track","description":"Remove a track or FX channel. For one the user made, Sonify asks the user itself (Yes or No) before it goes; if they say no, it stays: don't ask again unless they bring it up.","input_schema":{"type":"object","properties":{"track_id":{"type":"integer"},"confirmed":{"type":"boolean","description":"only when the user said yes on the phone to this exact call"}},"required":["track_id"]}},
 {"name":"set_track","description":"Change a track or FX channel: name, volume_db (-60..10), pan (-1 left..1 right), mute, solo, monitor (hear its live input), record_arm, mono (an audio track's channel: true mono, its input as one sound on both sides and recorded as one; false stereo).","input_schema":{"type":"object","properties":{"track_id":{"type":"integer"},"name":{"type":"string"},"volume_db":{"type":"number"},"pan":{"type":"number"},"mute":{"type":"boolean"},"solo":{"type":"boolean"},"monitor":{"type":"boolean"},"record_arm":{"type":"boolean"},"mono":{"type":"boolean"}},"required":["track_id"]}},
 {"name":"set_main","description":"Main output volume in dB (-60..10).","input_schema":{"type":"object","properties":{"volume_db":{"type":"number"}},"required":["volume_db"]}},
 {"name":"load_instrument","description":"Load an instrument plugin onto an instrument track (replacing its instrument). plugin: its name as find_plugins gave it.","input_schema":{"type":"object","properties":{"track_id":{"type":"integer"},"plugin":{"type":"string"},"file":{"type":"string"},"plugin_id":{"type":"string"}},"required":["track_id"]}},
@@ -60,17 +60,17 @@ namespace
 {"name":"remove_send","description":"Remove a send (an FX send or a sidechain send).","input_schema":{"type":"object","properties":{"track_id":{"type":"integer"},"send_id":{"type":"integer"}},"required":["track_id","send_id"]}},
 {"name":"add_session_players","description":"Session players: a drummer, a bass player and a keys player who play a chord progression in a style, each on a new track (Drums, Bass, Keys) with a fitting installed instrument. Use it for a band backing instead of writing drums, bass and keys note by note. chords: bars between |, two chords in a bar split it, % repeats the bar before (\"C | Am | F G | %\"); or chords_from_track_id: the chords that track plays, from where it plays them. An audio track (a recording) is listened to for its tempo, beat and chords; when it has a tempo of its own, the song takes it and the song's audio moves onto the bars (recording_tempo: its tempo when the user says it). times: how many times the progression plays. Answers the new tracks.","input_schema":{"type":"object","properties":{"chords":{"type":"string"},"chords_from_track_id":{"type":"integer"},"recording_tempo":{"type":"number"},"style":{"type":"string","enum":["pop","rock","ballad","funk","house","hiphop"]},"intensity":{"type":"number","description":"0 calm .. 1 busy (0.5 when not given)"},"players":{"type":"array","items":{"type":"string","enum":["drums","bass","keys"]},"description":"all three when not given"},"instruments":{"type":"object","description":"an installed instrument's name for a player, instead of Sonify's pick","properties":{"drums":{"type":"string"},"bass":{"type":"string"},"keys":{"type":"string"}}},"start_bar":{"type":"number"},"times":{"type":"integer"}},"required":["style"]}},
 {"name":"write_midi_clip","description":"Write a MIDI clip on an instrument track. start_bar counts from 1; length_bars its length. Each note: pitch (MIDI 0-127, 60 = middle C), start_beat (quarter notes from the clip's start), length_beats, velocity (1-127). replace: remove the track's clips that overlap it first.","input_schema":{"type":"object","properties":{"track_id":{"type":"integer"},"start_bar":{"type":"number"},"length_bars":{"type":"number"},"notes":{"type":"array","items":{"type":"object","properties":{"pitch":{"type":"integer"},"start_beat":{"type":"number"},"length_beats":{"type":"number"},"velocity":{"type":"integer"}},"required":["pitch","start_beat","length_beats"]}},"replace":{"type":"boolean"}},"required":["track_id","start_bar","length_bars","notes"]}},
-{"name":"delete_clip","description":"Delete a clip from a track. For a clip the user made, Sonify asks the user itself (Yes or No) first.","input_schema":{"type":"object","properties":{"track_id":{"type":"integer"},"clip_id":{"type":"integer"}},"required":["track_id","clip_id"]}},
+{"name":"delete_clip","description":"Delete a clip from a track. For a clip the user made, Sonify asks the user itself (Yes or No) first.","input_schema":{"type":"object","properties":{"track_id":{"type":"integer"},"clip_id":{"type":"integer"},"confirmed":{"type":"boolean","description":"only when the user said yes on the phone to this exact call"}},"required":["track_id","clip_id"]}},
 {"name":"set_tempo","description":"The tempo in BPM (20-250). Without at_bar: the tempo that holds where the song is (with one tempo, the whole song's). at_bar: a tempo change from that bar (counted from 1, fractions are within the bar) on; ramp: the tempo glides there from the change before it. remove_at_bar: removes the tempo change at that bar.","input_schema":{"type":"object","properties":{"bpm":{"type":"number"},"at_bar":{"type":"number"},"ramp":{"type":"boolean"},"remove_at_bar":{"type":"number"}}}},
 {"name":"set_time_signature","description":"A time signature, e.g. 4/4 or 6/8. Without at_bar: the one of the bar the song is in, from its change on; at_bar (whole bars, from 1): a change from that bar on. remove: removes the change at at_bar.","input_schema":{"type":"object","properties":{"numerator":{"type":"integer"},"denominator":{"type":"integer"},"at_bar":{"type":"integer"},"remove":{"type":"boolean"}},"required":["numerator","denominator"]}},
 {"name":"set_key","description":"The song's key and scale (MIDI tools follow it), from at_bar on (whole bars from 1; the start when not given). root: C, C#, D ... B; scale: major, minor, dorian, phrygian, lydian, mixolydian, locrian, harmonic minor, melodic minor, major pentatonic, minor pentatonic, blues, chromatic. remove: removes the change at at_bar.","input_schema":{"type":"object","properties":{"root":{"type":"string"},"scale":{"type":"string"},"at_bar":{"type":"integer"},"remove":{"type":"boolean"}},"required":["root","scale"]}},
 {"name":"transport","description":"play, stop, or rewind (to the start). Optional loop_start_bar and loop_end_bar set and switch on the loop; loop_off switches it off.","input_schema":{"type":"object","properties":{"action":{"type":"string","enum":["play","stop","rewind","none"]},"loop_start_bar":{"type":"number"},"loop_end_bar":{"type":"number"},"loop_off":{"type":"boolean"}},"required":["action"]}},
 {"name":"open_plugin_window","description":"Open a plugin's window for the user to see.","input_schema":{"type":"object","properties":{"channel":{},"slot":{}},"required":["channel","slot"]}},
 {"name":"save_song","description":"Save the song (to its file; a song never saved asks the user where).","input_schema":{"type":"object","properties":{}}},
-{"name":"split_stems","description":"Split a recording into stems on this computer: vocals, drums, bass and other (everything else), and guitar and piano when asked for, each on a new audio track under the clip's track, where the clip starts. Guitar or piano splits with a second model (downloaded the first time, 110 MB), and other then holds what's left after them. The original track is muted (mute_original false keeps it playing). clip_id: the audio clip, needed when the track has more than one. stems: the ones wanted (vocals, drums, bass and other when not given). It takes minutes for a whole song, and the first time its model downloads too (98 MB): the stems arrive after this request ends, so tell the user and do nothing with them now.","input_schema":{"type":"object","properties":{"track_id":{"type":"integer"},"clip_id":{"type":"integer"},"stems":{"type":"array","items":{"type":"string","enum":["vocals","drums","bass","guitar","piano","other"]}},"mute_original":{"type":"boolean"}},"required":["track_id"]}},
+{"name":"split_stems","description":"Split a recording into stems on this computer: vocals, drums, bass and other (everything else), and guitar and piano when asked for, each on a new audio track under the clip's track, where the clip starts. Guitar or piano splits with a second model (downloaded the first time, 110 MB), and other then holds what's left after them. The original track is muted (mute_original false keeps it playing). clip_id: the audio clip, needed when the track has more than one. stems: the ones wanted (vocals, drums, bass and other when not given). It takes minutes for a whole song, and the first time its model downloads too (98 MB): the stems arrive after this request ends, so tell the user and do nothing with them now. then: what to do with the stems once they are in (\"make a MIDI clip of the bass stem\"): Sonify comes back to you with it then, and you carry on.","input_schema":{"type":"object","properties":{"track_id":{"type":"integer"},"clip_id":{"type":"integer"},"then":{"type":"string"},"stems":{"type":"array","items":{"type":"string","enum":["vocals","drums","bass","guitar","piano","other"]}},"mute_original":{"type":"boolean"}},"required":["track_id"]}},
 {"name":"app_features","description":"Everything Sonify itself can do, beyond your other tools: its commands (the menus' and keys' actions, by name) and its events (every action the screen does, with its fields). Look here before saying something can't be done, then do it with run_app_command or send_app_event.","input_schema":{"type":"object","properties":{}}},
-{"name":"run_app_command","description":"Run one of Sonify's commands (a name from app_features' commands), as its menu item or key does. Some open a window or a dialog for the user (Export Mixdown, Settings...): then say what's open and what to pick there.","input_schema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
-{"name":"send_app_event","description":"Send one of Sonify's events (from app_features' events) with its fields, exactly as Sonify's screen would: the same result and undo step. Use your other tools first when one does it; check the result with get_song (or get_board) when it matters. Removing, deleting, clearing or closing anything asks the user first.","input_schema":{"type":"object","properties":{"event":{"type":"string"},"payload":{"type":"object"}},"required":["event"]}}
+{"name":"run_app_command","description":"Run one of Sonify's commands (a name from app_features' commands), as its menu item or key does. Some open a window or a dialog for the user (Export Mixdown, Settings...): then say what's open and what to pick there.","input_schema":{"type":"object","properties":{"command":{"type":"string"},"confirmed":{"type":"boolean","description":"only when the user said yes on the phone to this exact call"}},"required":["command"]}},
+{"name":"send_app_event","description":"Send one of Sonify's events (from app_features' events) with its fields, exactly as Sonify's screen would: the same result and undo step. Use your other tools first when one does it; check the result with get_song (or get_board) when it matters. Removing, deleting, clearing or closing anything asks the user first.","input_schema":{"type":"object","properties":{"event":{"type":"string"},"payload":{"type":"object"},"confirmed":{"type":"boolean","description":"only when the user said yes on the phone to this exact call"}},"required":["event"]}}
 ])json";
 }
 
@@ -183,6 +183,13 @@ juce::var AiTools::definitions()
              "\"input_schema\":{\"type\":\"object\",\"properties\":{\"mixing\":{\"type\":\"boolean\"},\"reset\":{\"type\":\"boolean\"},"
              "\"copy_console\":{\"type\":\"boolean\"},\"master\":{\"type\":\"object\"},\"mastering\":{\"type\":\"object\"},\"strips\":{\"type\":\"array\",\"items\":{\"type\":\"object\","
              "\"properties\":{\"track_id\":{\"type\":\"integer\"},\"settings\":{\"type\":\"object\"}},\"required\":[\"track_id\",\"settings\"]}}}}}");
+
+        // The newer tools (AiToolsMore.cpp): the mix check, automation, bars, chords, Magenta,
+        // memory, versions, the plan, Show me and sound search.
+        if (const auto* more = moreDefinitions().getArray())
+            for (const auto& definition : *more)
+                list.getArray()->add (definition);
+
         return list;
     }();
 
@@ -338,6 +345,9 @@ juce::var AiTools::run (const juce::String& name, const juce::var& input)
         const auto result = hooks.saveSong != nullptr ? hooks.saveSong() : juce::Result::fail ("Saving isn't available.");
         return result.wasOk() ? success() : failure (result.getErrorMessage());
     }
+
+    if (auto more = runMore (name, input); ! more.isVoid())
+        return more;
 
     return failure ("There's no tool called " + name + ".");
 }
@@ -581,6 +591,105 @@ juce::var AiTools::getSong()
     fields->setProperty ("tracks", tracks);
     fields->setProperty ("fx_channels", fxChannels);
     fields->setProperty ("selected_track", engine.getSelectedTrackId());
+
+    // What the user had picked when they asked (the page sends it with the request).
+    if (hooks.selection)
+    {
+        const auto picked = hooks.selection();
+        auto out = object();
+        auto* o = out.getDynamicObject();
+
+        if (const auto* clips = picked.getProperty ("clips", {}).getArray())
+        {
+            juce::Array<juce::var> list;
+
+            for (const auto& c : *clips)
+            {
+                auto item = object();
+                const auto start = number (c.getProperty ("start", {}), 0.0);
+                item.getDynamicObject()->setProperty ("track_id", c.getProperty ("trackId", {}));
+                item.getDynamicObject()->setProperty ("clip_id", c.getProperty ("clipId", {}));
+                item.getDynamicObject()->setProperty ("start_bar", bar (start));
+                item.getDynamicObject()->setProperty ("end_bar", bar (start + number (c.getProperty ("length", {}), 0.0)));
+                list.add (item);
+            }
+
+            if (! list.isEmpty())
+                o->setProperty ("clips", list);
+        }
+
+        if (const auto range = picked.getProperty ("range", {}); range.isObject())
+        {
+            auto item = object();
+            item.getDynamicObject()->setProperty ("from_bar", bar (number (range.getProperty ("from", {}), 0.0)));
+            item.getDynamicObject()->setProperty ("to_bar", bar (number (range.getProperty ("to", {}), 0.0)));
+            item.getDynamicObject()->setProperty ("track_ids", range.getProperty ("trackIds", {}));
+            o->setProperty ("range", item);
+        }
+
+        if (const auto editor = picked.getProperty ("editor", {}); editor.isObject())
+        {
+            auto item = object();
+            auto* e = item.getDynamicObject();
+            e->setProperty ("track_id", editor.getProperty ("trackId", {}));
+            e->setProperty ("clip_id", editor.getProperty ("clipId", {}));
+            e->setProperty ("selected_notes", editor.getProperty ("selectedCount", 0));
+
+            juce::Array<juce::var> notes;
+
+            if (const auto* list = editor.getProperty ("notes", {}).getArray())
+                for (const auto& n : *list)
+                {
+                    auto note = object();
+                    const auto start = number (n.getProperty ("start", {}), 0.0);
+                    note.getDynamicObject()->setProperty ("pitch", n.getProperty ("pitch", {}));
+                    note.getDynamicObject()->setProperty ("start_bar", bar (start));
+                    note.getDynamicObject()->setProperty ("length_beats", std::round (number (n.getProperty ("length", {}), 0.0) * 1000.0) / 1000.0);
+                    note.getDynamicObject()->setProperty ("velocity", n.getProperty ("velocity", {}));
+                    notes.add (note);
+                }
+
+            if (! notes.isEmpty())
+                e->setProperty ("notes", notes);
+
+            if (const auto range = editor.getProperty ("range", {}); range.isObject())
+            {
+                e->setProperty ("range_from_bar", bar (number (range.getProperty ("from", {}), 0.0)));
+                e->setProperty ("range_to_bar", bar (number (range.getProperty ("to", {}), 0.0)));
+            }
+
+            o->setProperty ("piano_roll", item);
+        }
+
+        if (o->getProperties().size() > 0)
+            fields->setProperty ("selection", out);
+    }
+
+    // The song's named sections (Song Builder Blocks) and the order Build Song lays them out.
+    const auto& songBlocks = engine.getSongBlocks();
+
+    if (! songBlocks.blocks.empty())
+    {
+        juce::Array<juce::var> blocks, order;
+
+        for (const auto& block : songBlocks.blocks)
+        {
+            auto item = object();
+            item.getDynamicObject()->setProperty ("id", block.id);
+            item.getDynamicObject()->setProperty ("name", block.name);
+            item.getDynamicObject()->setProperty ("bars", block.bars);
+            item.getDynamicObject()->setProperty ("parts", static_cast<int> (block.parts.size()));
+            blocks.add (item);
+        }
+
+        for (const auto id : songBlocks.sequence)
+            if (const auto* block = songBlocks.find (id))
+                order.add (block->name);
+
+        fields->setProperty ("song_blocks", blocks);
+        fields->setProperty ("song_block_order", order);
+    }
+
     return song;
 }
 
@@ -1099,6 +1208,10 @@ juce::var AiTools::deleteClip (const juce::var& input, bool userSaidYes)
 
 void AiTools::runAsync (const juce::String& name, const juce::var& input, std::function<void (const juce::var&)> done)
 {
+    // The newer tools that take a while (measure_mix, Magenta, Show me, find_sounds).
+    if (runMoreAsync (name, input, done))
+        return;
+
     // Sonify's own commands and events: one that takes something away waits for the user's Yes.
     if (name == "run_app_command" || name == "send_app_event")
     {
@@ -1108,13 +1221,33 @@ void AiTools::runAsync (const juce::String& name, const juce::var& input, std::f
         if (! takesAway (what, input.getProperty ("payload", {})))
             return done (run (name, input));
 
-        if (hooks.confirm == nullptr)
-            return done (failure ("Sonify can't ask the user here, so it isn't done."));
-
         auto shown = what;
 
         if (const auto payload = input.getProperty ("payload", {}); payload.isObject())
             shown << " " << juce::JSON::toString (payload, true).substring (0, 200);
+
+        if (fromPhone)
+        {
+            if (confirmedOnPhone (name + ":" + shown, input))
+                return done (run (name, input));
+
+            // On the phone itself, with Sonify's buttons, when it can show them.
+            if (hooks.phoneConfirm != nullptr
+                && hooks.phoneConfirm ("Fanan AI wants to do this in Sonify: " + shown, "Do it",
+                                       [this, name, input, done] (bool yes)
+                                       {
+                                           if (! yes)
+                                               return done (failure ("The user said no on their phone, so it isn't done. Don't ask again unless they bring it up."));
+
+                                           done (run (name, input));
+                                       }))
+                return;
+
+            return done (askOnPhone ("do this in Sonify: " + shown));
+        }
+
+        if (hooks.confirm == nullptr)
+            return done (failure ("Sonify can't ask the user here, so it isn't done."));
 
         hooks.confirm ("Fanan AI", "Fanan AI wants to do this in Sonify: " + shown, "Do it",
                        [this, name, input, done] (bool yes)
@@ -1153,14 +1286,42 @@ void AiTools::runAsync (const juce::String& name, const juce::var& input, std::f
     if (! removing && clipStart < 0.0)
         return done (failure ("There's no clip " + juce::String (clipId) + " on track " + juce::String (trackId) + "."));
 
+    const auto trackName = track->name.isNotEmpty() ? track->name : "Track " + juce::String (trackId);
+    const auto clipBar = juce::String (std::round (ppqToBar (clipStart) * 100.0) / 100.0);
+
+    if (fromPhone)
+    {
+        const auto key = removing ? "remove_track:" + juce::String (trackId)
+                                  : "delete_clip:" + juce::String (trackId) + ":" + juce::String (clipId);
+
+        if (confirmedOnPhone (key, input))
+            return done (removing ? removeTrack (input, true) : deleteClip (input, true));
+
+        // On the phone itself, with Sonify's buttons, when it can show them.
+        const auto question = removing ? "Remove the track \"" + trackName + "\" and everything on it?"
+                                       : "Delete the clip at bar " + clipBar + " on \"" + trackName + "\"?";
+
+        if (hooks.phoneConfirm != nullptr
+            && hooks.phoneConfirm (question, removing ? "Remove" : "Delete",
+                                   [this, removing, input, done] (bool yes)
+                                   {
+                                       if (! yes)
+                                           return done (failure ("The user said no on their phone, so it stays. Don't ask again unless they bring it up."));
+
+                                       done (removing ? removeTrack (input, true) : deleteClip (input, true));
+                                   }))
+            return;
+
+        return done (askOnPhone (removing ? "remove the track \"" + trackName + "\" and everything on it"
+                                          : "delete the clip at bar " + clipBar + " on \"" + trackName + "\""));
+    }
+
     if (hooks.confirm == nullptr)
         return done (failure ("Sonify can't ask the user here, so it stays."));
 
-    const auto trackName = track->name.isNotEmpty() ? track->name : "Track " + juce::String (trackId);
     const auto message = removing
         ? "Fanan AI wants to remove the track \"" + trackName + "\" and everything on it."
-        : "Fanan AI wants to delete the clip at bar " + juce::String (std::round (ppqToBar (clipStart) * 100.0) / 100.0)
-              + " on \"" + trackName + "\".";
+        : "Fanan AI wants to delete the clip at bar " + clipBar + " on \"" + trackName + "\".";
 
     hooks.confirm ("Fanan AI", message, removing ? "Remove" : "Delete",
                    [this, removing, input, done] (bool yes)
@@ -1170,6 +1331,27 @@ void AiTools::runAsync (const juce::String& name, const juce::var& input, std::f
 
                        done (removing ? removeTrack (input, true) : deleteClip (input, true));
                    });
+}
+
+bool AiTools::confirmedOnPhone (const juce::String& key, const juce::var& input)
+{
+    // Only a call asked about in a reply to the phone, and only once.
+    if (static_cast<bool> (input.getProperty ("confirmed", false)) && askedOnPhone.erase (key) > 0)
+        return true;
+
+    askedOnPhone.insert (key);
+
+    while (askedOnPhone.size() > 16)
+        askedOnPhone.erase (askedOnPhone.begin());
+
+    return false;
+}
+
+juce::var AiTools::askOnPhone (const juce::String& what)
+{
+    return failure ("Not done yet: the user sent this from their phone and isn't at Sonify's screen, so Sonify can't ask them there. "
+                    "Ask them in your reply, in one short line, whether to " + what + ". When their next message says yes, "
+                    "call this again exactly the same, with confirmed: true. If they say no, it stays.");
 }
 
 juce::var AiTools::setTempo (const juce::var& input)
@@ -1363,8 +1545,11 @@ juce::var AiTools::splitStems (const juce::var& input)
     if (const auto error = hooks.splitStems (trackId, clipId, stems, static_cast<bool> (input.getProperty ("mute_original", true))); error.isNotEmpty())
         return failure (error);
 
+    afterStems = input.getProperty ("then", {}).toString().trim().substring (0, 600);
+
     auto result = object();
     result.getDynamicObject()->setProperty ("ok", true);
+    if (afterStems.isNotEmpty()) result.getDynamicObject()->setProperty ("then", "Sonify comes back to you with this once the stems are in.");
     result.getDynamicObject()->setProperty ("note", "Splitting started: " + stems.joinIntoString (", ") + ". Each arrives on a new track under "
                                                     + track->name + " when it's done (Sonify shows the progress), after this request.");
     return result;
@@ -1622,6 +1807,9 @@ juce::String AiTools::describe (const juce::String& name, const juce::var& input
 {
     if (result.hasProperty ("error"))
         return "Couldn't: " + result.getProperty ("error", {}).toString();
+
+    if (const auto more = describeMore (name, input, result); more.isNotEmpty())
+        return more;
 
     const auto plugin = result.getProperty ("name", input.getProperty ("plugin", {})).toString();
 

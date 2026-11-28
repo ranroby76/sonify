@@ -14,6 +14,8 @@
 #include "PadGrid.h"
 #include "MidiLink.h"
 #include "FananServer.h"
+#include "AiBrain.h"
+#include "McpServer.h"
 #include "AiTools.h"
 #include "AiAgent.h"
 #include "GuideAi.h"
@@ -566,6 +568,7 @@ private:
     // Fanan's content (Cloud: no account needed), and the Fanan account with its credits and
     // Sonify AI (FananServer: the same server, accounts and credits as Stella AI Studio).
     std::unique_ptr<Cloud> cloud;
+    std::unique_ptr<AiBrain> brain;    // which AI answers Sonify AI (Fanan AI, a local model, the user's own key): outlives server
     std::unique_ptr<FananServer> server;
     bool signingIn = false;            // asking the server for a sign-in link
     bool waitingForSignIn = false;     // sent to the browser to sign in, not back yet
@@ -717,6 +720,11 @@ private:
     void restoreSnapshot (const juce::String& song);
     void pushAi();
     void addAiAccount (juce::var& state) const;
+
+    // The AI settings (fanan-ai.json): Deep, and which AI answers (AiBrain), its key included.
+    void loadAiSettings();
+    void saveAiSettings();
+    void handleAiBrain (const juce::var& event);   // the AI settings panel: choose, list the local models, test
 
     //==============================================================================
     // The Guide (MainGuide.cpp): Sonify's user guide, and Fanan AI answering questions about it.
@@ -1194,6 +1202,7 @@ private:
     void giveBackFxChainScreen (int channel, int slot);
     void closeFxChain();
     std::shared_ptr<FxChain> fxChain;
+    int fxChainShownChannel = -1;   // the channel the FX chain panel shows (fxChainShown), -1 while it's closed
     juce::TimedCallback deviceTimer { [this] { updateDevices(); } };
     std::map<std::pair<juce::int64, juce::String>, float> deviceMoveValues;   // (device, control) -> its last move
     int deviceTryTrack = 0;             // where a device that plays nowhere yet goes
@@ -1237,6 +1246,20 @@ private:
     juce::var pendingUpdate;   // the newer release the page shows, while it's open
     void pushUpdate();
     void askFromPhone (const juce::String& text, bool spoken);
+    juce::var pageSelection;          // what the user had picked when they last asked Fanan AI (aiSend)
+
+    // Sonify for other AI apps (McpServer): off until the user turns it on, kept in fanan-ai.json.
+    std::unique_ptr<McpServer> mcp;
+    bool mcpOn = false;
+    juce::String mcpToken, mcpProblem;
+    void applyMcp();                  // starts or stops it as mcpOn says
+    juce::var mcpState() const;       // for the AI panel: { on, running, url, token, client, calls, problem }
+    bool aiTutor = false;             // Show me: Fanan AI teaches (points at the screen) instead of doing it
+    int nextPageCall = 0;
+    std::map<int, std::function<void (const juce::var&)>> pageCalls;   // AiTools::Hooks::pageCall, waiting for aiPageReply
+    void answerPageCall (int id, const juce::var& result);
+    void handleAiExtras (const juce::var& event);   // the AI panel's versions, memory, Show me and skills folder
+    juce::String aiRequestContext() const;   // the song's memory and Show me, with a request
     juce::StringArray pageCommands;   // the page's commands, for Fanan AI (aiCommandList)
 
     //==============================================================================

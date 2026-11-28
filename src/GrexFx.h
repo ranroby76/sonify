@@ -137,6 +137,19 @@ namespace GrexFx
             bool  roundOn    = true;
             float roundDrive = 0.0f;   // 0..1
             float roundMix   = 1.0f;   // 0..1
+
+            // SONIFY'S PLUGIN TURNS THESE ON; Grex's kit slots and Zax keep the
+            // originals (the defaults below are exactly how those behave).
+            //
+            // On a kit the stages above are right as they are.  On an everyday
+            // track (a vocal, keys, a guitar) they barely moved: TAME waited for
+            // more than half the signal to sit above its frequency, which normal
+            // material never does, and ROUND only took a dB or so off the level,
+            // so it read as quieter rather than warmer.
+            float tameKnee    = 0.5f;   // share of the signal above FREQ where TAME starts
+            float tameFull    = 1.0f;   // ... and where it reaches its full depth
+            float roundEven   = 0.0f;   // 0..1 lean of the curve: even harmonics, the warm kind
+            bool  roundMakeup = false;  // the level ROUND took, put back: rounder, not quieter
         };
 
         //======================================================================
@@ -156,6 +169,9 @@ namespace GrexFx
             }
             softGain = tameGain = peakGain = 1.0f;
             bodyEnv = peakEnv = 0.0f;
+            dcIn[0] = dcIn[1] = dcOut[0] = dcOut[1] = 0.0f;
+            roundInEnv = roundOutEnv = 0.0f;
+            makeupGain = 1.0f;
             grSoften.store (0.0f);
             grTame  .store (0.0f);
             grPeak  .store (0.0f);
@@ -269,6 +285,26 @@ namespace GrexFx
             const float pre    = 1.0f + drive * 8.0f;
             const float invSat = doRound ? (1.0f / pre) : 1.0f;
 
+            // The lean (roundEven): the curve pushed off centre, so it bends the
+            // two halves of the wave differently - the second harmonic a tube or
+            // tape adds.  Normalised by its slope at zero as above, so quiet
+            // material still passes at unity; the offset it leaves is taken out
+            // by a 10 Hz high pass.
+            const float bias      = juce::jlimit (0.0f, 1.0f, p.roundEven) * 0.6f;
+            const bool  leans     = doRound && bias > 1.0e-4f;
+            const float tBias     = std::tanh (bias);
+            const float invLean   = 1.0f / (pre * (1.0f - tBias * tBias));
+            const float dcCoef    = 1.0f - 2.0f * juce::MathConstants<float>::pi * 10.0f / (float) sr;
+
+            // The make-up: a slow follower before and after ROUND, their ratio
+            // put back (up to +12 dB), so the level stays where it was.
+            const bool  makeup    = doRound && p.roundMakeup;
+            const float levelCoef = onePole (300.0f);
+            const float makeupCf  = onePole (50.0f);
+
+            const float tameKnee  = juce::jlimit (0.0f, 0.95f, p.tameKnee);
+            const float tameSpan  = juce::jmax (0.05f, juce::jlimit (0.0f, 1.0f, p.tameFull) - tameKnee);
+
             float peakSoftGr = 0.0f, peakTameGr = 0.0f,
                   peakPeakGr = 0.0f, peakRoundGr = 0.0f;
 
@@ -367,7 +403,7 @@ namespace GrexFx
                     // it".  Below 0.5 nothing happens, so warm material is
                     // untouched no matter how loud it gets.
                     const float harsh = highEnv[0] / juce::jmax (fullEnv[0], 1.0e-6f);
-                    const float amt   = juce::jlimit (0.0f, 1.0f, (harsh - 0.5f) * 2.0f);
+                    const float amt   = juce::jlimit (0.0f, 1.0f, (harsh - tameKnee) / tameSpan);
 
                     // TAME deliberately keeps a SLOW smoother.  It is a shelf,
                     // not a transient catcher: moving it at SOFTEN's speed would
@@ -385,8 +421,25 @@ namespace GrexFx
                 // ── 3. ROUND ─────────────────────────────────────────────────
                 if (doRound)
                 {
-                    const float satL = std::tanh (l * pre) * invSat;
-                    const float satR = std::tanh (r * pre) * invSat;
+                    float satL, satR;
+
+                    if (leans)
+                    {
+                        satL = (std::tanh (l * pre + bias) - tBias) * invLean;
+                        satR = (std::tanh (r * pre + bias) - tBias) * invLean;
+
+                        // the lean's offset out (DC blocker)
+                        const float hpL = satL - dcIn[0] + dcCoef * dcOut[0];
+                        const float hpR = satR - dcIn[1] + dcCoef * dcOut[1];
+                        dcIn[0] = satL; dcIn[1] = satR;
+                        dcOut[0] = hpL; dcOut[1] = hpR;
+                        satL = hpL; satR = hpR;
+                    }
+                    else
+                    {
+                        satL = std::tanh (l * pre) * invSat;
+                        satR = std::tanh (r * pre) * invSat;
+                    }
 
                     const float before = juce::jmax (std::abs (l), std::abs (r));
                     const float after  = juce::jmax (std::abs (satL), std::abs (satR));
@@ -394,8 +447,27 @@ namespace GrexFx
                         peakRoundGr = juce::jmax (peakRoundGr,
                                                   -20.0f * std::log10 (juce::jmax (after / before, 1.0e-4f)));
 
+                    const float inLevel = 0.5f * (std::abs (l) + std::abs (r));
+
                     l += (satL - l) * roundMix;
                     r += (satR - r) * roundMix;
+
+                    if (makeup)
+                    {
+                        roundInEnv  += (inLevel - roundInEnv) * levelCoef;
+                        roundOutEnv += (0.5f * (std::abs (l) + std::abs (r)) - roundOutEnv) * levelCoef;
+
+                        // Only up (ROUND only takes level away), and held while
+                        // it's quiet, so a tail fading out isn't pumped back up.
+                        if (roundInEnv > 1.0e-4f)
+                        {
+                            const float wanted = juce::jlimit (1.0f, 4.0f, roundInEnv / juce::jmax (roundOutEnv, 1.0e-6f));
+                            makeupGain += (wanted - makeupGain) * makeupCf;
+                        }
+
+                        l *= makeupGain;
+                        r *= makeupGain;
+                    }
                 }
 
                 // ── Parallel blend of the whole block ────────────────────────
@@ -435,6 +507,8 @@ namespace GrexFx
         float lpZ[2] {};
         float softGain = 1.0f, tameGain = 1.0f, peakGain = 1.0f;
         float bodyEnv  = 0.0f, peakEnv  = 0.0f;
+        float dcIn[2] {}, dcOut[2] {};
+        float roundInEnv = 0.0f, roundOutEnv = 0.0f, makeupGain = 1.0f;
 
         std::atomic<float> grSoften { 0.0f }, grTame  { 0.0f },
                            grPeak   { 0.0f }, grRound { 0.0f };

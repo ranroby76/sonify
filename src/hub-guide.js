@@ -536,6 +536,8 @@
 
   /** [why Fanan AI can't answer right now, what a button does about it, the button's text]. */
   function whyNot() {
+    // A local model or the user's own key (the AI Assistant's settings): only what that one needs.
+    if (state.brain && state.brain.kind !== "fanan") return [state.brain.why || ""];
     const tryAgain = () => Hub.send("accountCheck");
     if (!state.configured) return ["Fanan AI isn't set up in this build yet."];
     if (state.blocked) return ["The internet is blocked (top left): Fanan AI works through it."];
@@ -595,7 +597,9 @@
 
     const credits = $("guide-ask-credits");
     credits.replaceChildren();
-    if (state.signedIn && state.credits >= 0) {
+    if (state.brain && state.brain.kind !== "fanan") {
+      credits.appendChild(document.createTextNode(state.brain.label || ""));   // who answers: no credits used
+    } else if (state.signedIn && state.credits >= 0) {
       credits.appendChild(document.createTextNode(`${state.credits} ${state.credits === 1 ? "credit" : "credits"}`));
       if (state.siteAvailable) {
         const buy = element("button", "ai-buy", "Buy credits");

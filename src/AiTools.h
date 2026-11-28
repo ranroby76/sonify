@@ -8,6 +8,7 @@
 #include <juce_core/juce_core.h>
 
 #include <functional>
+#include <memory>
 #include <set>
 #include <utility>
 
@@ -48,6 +49,26 @@ public:
 
         /** Runs a page command (command), or sends an event as the page would (event, payload). */
         std::function<void (const juce::String& command, const juce::String& event, const juce::var& payload)> runInPage;
+
+        /** What the user had picked on the page when they asked: { clips, range, editor }, song
+            positions in quarter notes (the page's aiSend). */
+        std::function<juce::var()> selection;
+
+        /** measure_mix: renders the song and measures it (as AI Mix does); done (on the message
+            thread) with the report, or { error }. */
+        std::function<void (std::function<void (const juce::var&)> done)> measure;
+
+        /** Something only the page can do (Magenta's models, Show me's pointer): done (on the
+            message thread) with its answer, or { error }. */
+        std::function<void (const juce::String& call, const juce::var& args, std::function<void (const juce::var&)> done)> pageCall;
+
+        /** Where find_sounds looks: the user's sound folders. */
+        std::function<juce::Array<juce::File>()> soundPlaces;
+
+        /** The same question asked on the phone that sent the request, with Sonify's own buttons
+            (Sonify Remote in the studio): false when the phone can't show it (then nothing is
+            asked); else answer (on the message thread) true only for the user's tap on yesText. */
+        std::function<bool (const juce::String& message, const juce::String& yesText, std::function<void (bool yes)> answer)> phoneConfirm;
     };
 
     AiTools (AudioEngine& engine, Library& library, Hooks hooks);
@@ -68,6 +89,77 @@ public:
 
     /** One line on what a call did, for the page's list of changes ("" for a look-only tool). */
     static juce::String describe (const juce::String& name, const juce::var& input, const juce::var& result);
+
+    /** Whether a tool only looks (changes nothing). */
+    static bool looksOnly (const juce::String& name);
+
+    //==============================================================================
+    // The plan (show_plan), the versions of a part (write_versions) and what follows a split
+    // (split_stems' then): for the AI panel. Message thread.
+
+    /** { title, steps: [{ text, done }] }, or void when there's no plan. */
+    const juce::var& getPlan() const noexcept       { return plan; }
+    void clearPlan()                                { plan = juce::var(); }
+
+    /** [{ id, name, track_id, clip_id, labels: [...], picked }]: the newest first. */
+    juce::var getVersions() const;
+
+    /** Puts version index of a set on its clip; false when either has gone. */
+    bool pickVersion (int setId, int index);
+
+    /** The instruction split_stems was given for when its stems are in ("" for none), once. */
+    juce::String takeAfterStems()                   { auto t = afterStems; afterStems.clear(); return t; }
+
+    /** Where the user's own skills are kept: a .md file each (read_skill). */
+    static juce::File userSkillsFolder();
+
+    /** Whether the request under way came from the phone (Sonify Remote), away from Sonify's
+        screen. Then nothing waits for a Yes/No box on the desktop: a call that would ask is
+        refused, and the AI asks in its reply; the user's yes from the phone lets that same call
+        go (called again with confirmed: true). A request from Sonify itself forgets those. */
+    void setFromPhone (bool phone)                  { fromPhone = phone; if (! phone) askedOnPhone.clear(); }
+
+private:
+    /** For a request from the phone, instead of the desktop's box: true when this call (by key)
+        was asked about on the phone and comes back confirmed; else it's noted as asked. */
+    bool confirmedOnPhone (const juce::String& key, const juce::var& input);
+    static juce::var askOnPhone (const juce::String& what);
+
+    static juce::var moreDefinitions();
+    juce::var runMore (const juce::String& name, const juce::var& input);   // void: not one of them
+    bool runMoreAsync (const juce::String& name, const juce::var& input, std::function<void (const juce::var&)>& done);
+    static juce::String describeMore (const juce::String& name, const juce::var& input, const juce::var& result);
+
+    juce::var getAutomation (const juce::var& input);
+    juce::var writeAutomation (const juce::var& input);
+    juce::var editBars (const juce::var& input);
+    juce::var detectChords (const juce::var& input);
+    juce::var remember (const juce::var& input);
+    juce::var writeVersions (const juce::var& input);
+    juce::var showPlan (const juce::var& input);
+    juce::var readSkill (const juce::var& input);
+    void findSounds (const juce::var& input, std::function<void (const juce::var&)> done);
+    juce::var importSound (const juce::var& input);
+
+    struct VersionSet
+    {
+        int id = 0, trackId = 0, clipId = 0, picked = 0;
+        juce::String name;
+        juce::StringArray labels;
+        std::vector<std::vector<MidiNote>> notes;
+    };
+
+    std::vector<VersionSet> versions;   // newest last, at most 12
+    int nextVersionId = 1;
+    juce::var plan;
+    juce::String afterStems;
+    std::set<juce::String> foundSounds;   // what find_sounds found: import_sound takes only these
+    bool fromPhone = false;
+    std::set<juce::String> askedOnPhone;  // calls asked about in a reply to the phone, waiting for its yes
+    std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+public:
+    ~AiTools()                                      { *alive = false; }
 
 private:
     juce::var getSong();

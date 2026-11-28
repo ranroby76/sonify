@@ -47,6 +47,8 @@
   let shownKey = "";                  // the chain as last drawn
   let asked = -1;                     // the channel last asked about
   let placeDue = false, sentHidden = false, lentAny = false;
+  let shownSent = null;               // the channel Sonify last heard the panel shows (-1: closed)
+  let wasOpen = false, pullWindows = false;   // the panel shown since it opened; its channel's windows still to bring onto cards
 
   const section = () => $("fxchain");
   const row = () => $("fxchain-row");
@@ -267,7 +269,13 @@
   /** Where each lent screen goes, cut to the row's visible part; hidden while the page is over them. */
   function place() {
     const channel = channelNow();
+
+    // Sonify hears which channel the panel shows: an effect put on it shows on its card, not in a window.
+    const shownNow = isOpen() ? channel : -1;
+    if (shownNow !== shownSent) { shownSent = shownNow; Hub.send("fxChainShown", { channel: shownNow }); }
+
     if (!isOpen()) {
+      wasOpen = false;
       // The panel closed (another panel, or the studio left): every screen back in its window.
       if (lentAny) Hub.send("fxChainPlace", { channel, cards: [] });
       lentAny = false;
@@ -300,6 +308,8 @@
     if (!isOpen()) return;
     const channel = channelNow();
     if (!force && asked === channel) { render(); return; }
+    if (asked !== channel || !wasOpen) pullWindows = true;   // a channel shown afresh: its open windows come onto their cards
+    wasOpen = true;
     asked = channel;
     if (info.channel !== channel) info = { channel: -1, frozen: false, items: new Map() };
     render();
@@ -309,6 +319,14 @@
   Hub.on("fxChain", (data) => {
     if (!data || data.channel !== channelNow()) return;
     info = { channel: data.channel, frozen: Boolean(data.frozen), items: new Map((data.items || []).map((i) => [i.slot, i])) };
+
+    // Showing a channel afresh: every effect's screen on its card, its window closed for it. A window
+    // opened later (the card's own button) stays a window.
+    if (pullWindows) {
+      pullWindows = false;
+      const open = (data.items || []).filter((i) => i.kind === "window");
+      if (open.length) { for (const i of open) Hub.send("fxChainHere", { channel: data.channel, slot: i.slot }); return; }
+    }
     render();
   });
 

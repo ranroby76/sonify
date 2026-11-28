@@ -1014,6 +1014,11 @@ public:
     void setSongBlocks (SongBlocks blocks)                    { songBlocks = std::move (blocks); ++songBlocksGeneration; }
     int getSongBlocksGeneration() const noexcept              { return songBlocksGeneration; }
 
+    /** Fanan AI's notes on this song (its memory: what the user told it to keep in mind), kept
+        in the song file. Message thread. */
+    const juce::String& getAiMemory() const noexcept          { return aiMemory; }
+    void setAiMemory (const juce::String& text)               { aiMemory = text.substring (0, 8000); }
+
     /** The song's video (one, as in Studio One): its file, and the song position its picture
         starts at (quarter notes, as a clip's: tempo changes before it move it as they move its
         sound's clip). Song data: its sound plays as an ordinary audio clip, and the Video window
@@ -1416,6 +1421,7 @@ private:
     // the graph lock), with the value it last set.
     std::vector<AutomationPoint> mainAutomation;
     SongBlocks songBlocks;
+    juce::String aiMemory;
     int songBlocksGeneration = 0;
     SongVideo songVideo;
     int songVideoGeneration = 0;

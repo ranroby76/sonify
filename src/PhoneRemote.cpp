@@ -324,11 +324,12 @@ private:
 
         const auto body = parseJson (bodyText);
         const auto kindAsked = body.getProperty ("kind", {}).toString();
-        const auto kind = kindAsked == "stop" || kindAsked == "shortcut_save" || kindAsked == "shortcut_delete" ? kindAsked : juce::String ("ask");
+        const auto kind = kindAsked == "stop" || kindAsked == "shortcut_save" || kindAsked == "shortcut_delete" || kindAsked == "answer"
+                              ? kindAsked : juce::String ("ask");
         const auto text = body.getProperty ("text", {}).toString().trim().substring (0, maxRequestChars);
 
         if (kind != "stop" && text.isEmpty())
-            return refusal ("invalid", kind == "ask" ? "Type something first." : "That shortcut is empty.");
+            return refusal ("invalid", kind == "ask" ? "Type something first." : kind == "answer" ? "That answer is empty." : "That shortcut is empty.");
 
         Request request;
         request.id = juce::Uuid().toString();
@@ -473,9 +474,53 @@ void PhoneRemote::setEnabled (bool shouldBeOn)
         opened = connected = false;
         sentState.clear();
         lastWhy.clear();
+        lastAskLocal = false;
+        cancelQuestion();   // no phone can answer it now
     }
 
     changed();
+}
+
+//==============================================================================
+// Sonify's questions, on the phone
+bool PhoneRemote::askYesNo (const juce::String& text, const juce::String& yesText, std::function<void (bool)> answer)
+{
+    if (! enabled || local == nullptr || ! lastAskLocal || answer == nullptr)
+        return false;
+
+    cancelQuestion();   // one at a time: one before it is a no
+
+    questionId = juce::Uuid().toString().substring (0, 12);
+    questionText = text.substring (0, maxEntryChars);
+    questionYes = yesText.isNotEmpty() ? yesText : juce::String ("Yes");
+    questionAnswer = std::move (answer);
+
+    local->setState (currentState());   // the phone sees it at its next look
+    changed();
+    return true;
+}
+
+void PhoneRemote::cancelQuestion()
+{
+    answerQuestion (false);
+}
+
+void PhoneRemote::answerQuestion (bool yes)
+{
+    if (questionId.isEmpty())
+        return;
+
+    auto answer = std::move (questionAnswer);
+    questionAnswer = nullptr;
+    questionId.clear();
+    questionText.clear();
+    questionYes.clear();
+
+    if (local != nullptr)
+        local->setState (currentState());
+
+    if (answer != nullptr)
+        answer (yes);
 }
 
 juce::String PhoneRemote::whyNot() const
@@ -605,6 +650,9 @@ void PhoneRemote::poll()
                     text = packed.getProperty ("text", {}).toString();
                 }
 
+            if (kind != "stop" && kind != "shortcut_save" && kind != "shortcut_delete" && kind != "answer")
+                lastAskLocal = false;   // asked through Fanan's server: the away page can't show Sonify's questions
+
             handleRequest (request.getProperty ("id", {}).toString(), kind, text,
                            static_cast<bool> (request.getProperty ("spoken", false)), name);
 
@@ -648,12 +696,25 @@ void PhoneRemote::setConnected (bool isNow, const juce::String& newProblem)
 // Both: what the phone asked for
 void PhoneRemote::handleRequest (const juce::String& id, const juce::String& kind, const juce::String& text, bool spoken, const juce::String& name)
 {
+    // A tap on the question's buttons: only for the question still waiting.
+    if (kind == "answer")
+    {
+        const auto asked = text.upToFirstOccurrenceOf (":", false, false).trim();
+
+        if (asked.isNotEmpty() && asked == questionId)
+            answerQuestion (text.fromFirstOccurrenceOf (":", false, false).trim() == "yes");
+
+        return;
+    }
+
     taken = id;   // the phone sees it arrive
 
     if (kind == "stop")
     {
         if (onStop != nullptr)
-            onStop();
+            onStop();          // Fanan AI stops first: the question's no then ends the request
+
+        cancelQuestion();
 
         return;
     }
@@ -708,7 +769,18 @@ void PhoneRemote::handleRequest (const juce::String& id, const juce::String& kin
 
 juce::String PhoneRemote::currentState() const
 {
-    return stateJson (getConversation != nullptr ? getConversation() : juce::var(), server.getCredits(), taken, shortcuts);
+    juce::var question;
+
+    if (questionId.isNotEmpty())
+    {
+        juce::DynamicObject::Ptr item (new juce::DynamicObject());
+        item->setProperty ("id", questionId);
+        item->setProperty ("text", questionText);
+        item->setProperty ("yes", questionYes);
+        question = juce::var (item.get());
+    }
+
+    return stateJson (getConversation != nullptr ? getConversation() : juce::var(), server.getCredits(), taken, shortcuts, question);
 }
 
 //==============================================================================
@@ -756,7 +828,12 @@ void PhoneRemote::localTick()
         return;
 
     for (const auto& request : local->takeRequests())
+    {
+        if (request.kind == "ask")
+            lastAskLocal = true;   // its questions can go to this page
+
         handleRequest (request.id, request.kind, request.text, request.spoken, request.name);
+    }
 
     local->setState (currentState());
 
@@ -831,10 +908,14 @@ void PhoneRemote::saveSettings() const
 }
 
 //==============================================================================
-juce::String PhoneRemote::stateJson (const juce::var& aiState, int credits, const juce::String& taken, const juce::var& shortcuts)
+juce::String PhoneRemote::stateJson (const juce::var& aiState, int credits, const juce::String& taken, const juce::var& shortcuts,
+                                     const juce::var& question)
 {
     juce::DynamicObject::Ptr top (new juce::DynamicObject());
     top->setProperty ("busy", static_cast<bool> (aiState.getProperty ("busy", false)));
+
+    if (question.isObject())
+        top->setProperty ("question", question);
 
     if (credits >= 0)
         top->setProperty ("credits", credits);

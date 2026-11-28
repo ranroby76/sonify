@@ -31,8 +31,8 @@ namespace
         return SettingsFolder::file ("fanan-ai.json");
     }
 
-    // Voice control turns speech into words through a paid service (Fanan's sonifyListen): it's
-    // kept, but not offered for now. true brings it back (the AI panel shows its row again).
+    // Voice control turns speech into words through a paid service (Fanan's sonifyListen). Hidden
+    // for now (false hides its row in the AI panel): the code stays, to come back later.
     constexpr bool voiceControlOffered = false;
 
     // The phone remote (Fanan AI from a phone, by text: in the studio on the local network, away
@@ -536,6 +536,11 @@ MainComponent::MainComponent()
     // The Fanan account: signed in by itself at every start once this computer is linked.
     server = std::make_unique<FananServer> (FananServer::loadSettings());
     server->setBlocked (internetBlocked);
+
+    // Which AI answers Sonify AI: Fanan AI, or the one the user chose (a local model, their own key).
+    brain = std::make_unique<AiBrain>();
+    brain->setBlocked (internetBlocked);
+    server->setChatRoute (brain.get());
     server->onStateChanged = [this]
     {
         if (server->isSignedIn())
@@ -593,6 +598,48 @@ MainComponent::MainComponent()
             }
 
             webView->emitEventIfBrowserIsVisible ("aiRun", juce::var (item.get()));
+        },
+        [this] { return pageSelection; },
+        [this] (std::function<void (const juce::var&)> done) { aiMixMeasure (std::move (done)); },
+        [this] (const juce::String& call, const juce::var& args, std::function<void (const juce::var&)> done)
+        {
+            // Asked of the page; its answer comes back as aiPageReply (or a time-out does).
+            if (webView == nullptr)
+                return done (juce::JSON::parse ("{\"error\":\"Sonify's screen isn't there.\"}"));
+
+            const auto id = ++nextPageCall;
+            pageCalls[id] = std::move (done);
+
+            juce::DynamicObject::Ptr item (new juce::DynamicObject());
+            item->setProperty ("id", id);
+            item->setProperty ("call", call);
+            item->setProperty ("args", args);
+            webView->emitEventIfBrowserIsVisible ("aiPageCall", juce::var (item.get()));
+
+            juce::Timer::callAfterDelay (call == "run_midi_generator" ? 300000 : 20000,
+                                         [safeThis = juce::Component::SafePointer<MainComponent> (this), id]
+            {
+                if (safeThis != nullptr)
+                    safeThis->answerPageCall (id, juce::JSON::parse ("{\"error\":\"Sonify's screen didn't answer in time.\"}"));
+            });
+        },
+        [this]
+        {
+            juce::Array<juce::File> places { juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+                                             juce::File::getSpecialLocation (juce::File::userDocumentsDirectory),
+                                             juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Downloads"),
+                                             UserData::recordings(), contentFolder() };
+
+            if (songFile != juce::File())
+                places.insert (0, songFile.getParentDirectory().getChildFile ("Media"));
+
+            return places;
+        },
+        [this] (const juce::String& message, const juce::String& yesText, std::function<void (bool)> answer)
+        {
+            // A request from the phone in the studio: the question goes to that phone, with
+            // Sonify's own buttons (the away page can't show them: then the AI asks in its reply).
+            return phoneRemote != nullptr && phoneRemote->askYesNo (message, yesText, std::move (answer));
         } });
 
     ai = std::make_unique<AiAgent> (*server, *aiTools, AiAgent::Hooks {
@@ -626,8 +673,8 @@ MainComponent::MainComponent()
         },
         [this] { pushTracks(); pushAi(); } });
 
-    // Deep, as it was left: every request to the strongest model.
-    ai->setDeep (static_cast<bool> (juce::JSON::parse (aiSettingsFile()).getProperty ("deep", false)));
+    // Deep, as it was left (every request to the strongest model), and which AI answers.
+    loadAiSettings();
 
     // Native plugins load only from the user's own plugin places (Plugin::isTrusted), from the start.
     trustLibrary (library);
@@ -719,6 +766,7 @@ MainComponent::~MainComponent()
     closeFxChain();                     // the plugins' screens lent to the FX chain back in their windows, while the plugins are here
     Containers::setHost (nullptr);      // containers going from here on ask nothing of this
     PluginHeader::removeSwitcher (pluginSwitcher);   // nor do plugin windows' headers
+    mcp = nullptr;                      // other AI apps stop reaching in first
     aiMixCancelled->store (true);       // AI Mix's listening stops
     aiMixWorker.removeAllJobs (true, 10000);
     splash = nullptr;                   // closed while the page loads: the splash's window goes first
@@ -848,9 +896,12 @@ juce::WebBrowserComponent::Options MainComponent::createWebOptions()
                            if (! studios.contains (studio))
                                studio = {};
 
-                           ai->send (event.getProperty ("text", {}).toString(), AiAgent::Origin::typed, studio);
+                           pageSelection = event.getProperty ("selection", {});
+
+                           aiTools->setFromPhone (false);
+                           ai->send (event.getProperty ("text", {}).toString(), AiAgent::Origin::typed, studio, aiRequestContext());
                        }))
-                       .withEventListener ("aiStop", afterEvent (this, [this] (const juce::var&) { ai->stop(); pushAi(); }))
+                       .withEventListener ("aiStop", afterEvent (this, [this] (const juce::var&) { ai->stop(); phoneRemote->cancelQuestion(); pushAi(); }))
                        .withEventListener ("aiCommandList", afterEvent (this, [this] (const juce::var& event)
                        {
                            // The page's commands, for Fanan AI (AiTools::Hooks::pageCommands).
@@ -860,21 +911,24 @@ juce::WebBrowserComponent::Options MainComponent::createWebOptions()
                                for (const auto& name : *names)
                                    pageCommands.addIfNotAlreadyThere (name.toString());
                        }))
-                       .withEventListener ("aiClear", afterEvent (this, [this] (const juce::var&) { ai->clear(); }))
+                       .withEventListener ("aiClear", afterEvent (this, [this] (const juce::var&) { ai->clear(); if (aiTools != nullptr) aiTools->clearPlan(); pushAi(); }))
+                       .withEventListener ("aiPageReply", afterEvent (this, [this] (const juce::var& event)
+                       {
+                           answerPageCall (static_cast<int> (event.getProperty ("id", 0)), event.getProperty ("result", {}));
+                       }))
+                       .withEventListener ("aiExtras", afterEvent (this, [this] (const juce::var& event) { handleAiExtras (event); }))
                        .withEventListener ("aiSettings", afterEvent (this, [this] (const juce::var& event)
                        {
                            // Deep: every request to the strongest model, kept for next time.
                            if (event.hasProperty ("deep"))
                            {
                                ai->setDeep (static_cast<bool> (event.getProperty ("deep", false)));
-
-                               juce::DynamicObject::Ptr saved (new juce::DynamicObject());
-                               saved->setProperty ("deep", ai->isDeep());
-                               aiSettingsFile().replaceWithText (juce::JSON::toString (juce::var (saved.get())));
+                               saveAiSettings();
                            }
 
                            pushAi();
                        }))
+                       .withEventListener ("aiBrain", afterEvent (this, [this] (const juce::var& event) { handleAiBrain (event); }))
                        .withEventListener ("guide", afterEvent (this, [this] (const juce::var& event) { handleGuide (event); }))
                        .withEventListener ("board", afterEvent (this, [this] (const juce::var& event) { handleBoard (event); }))
                        .withEventListener ("aiMix", afterEvent (this, [this] (const juce::var& event) { handleAiMix (event); }))
@@ -1897,6 +1951,90 @@ void MainComponent::restoreSnapshot (const juce::String& song)
     pushSong();
 }
 
+void MainComponent::answerPageCall (int id, const juce::var& result)
+{
+    const auto found = pageCalls.find (id);
+
+    if (found == pageCalls.end())
+        return;   // answered already (or timed out)
+
+    auto done = std::move (found->second);
+    pageCalls.erase (found);
+    done (result.isObject() || result.isString() || result.isArray() ? result : juce::JSON::parse ("{\"ok\":true}"));
+}
+
+void MainComponent::handleAiExtras (const juce::var& event)
+{
+    const auto action = event.getProperty ("action", {}).toString();
+
+    // A change the user makes from the AI panel: one undo step, the song as it was before it.
+    const auto asOneStep = [this] (const juce::String& name, const std::function<bool()>& change)
+    {
+        const auto before = songSnapshot();
+
+        if (! change())
+            return;
+
+        const auto after = songSnapshot();
+
+        if (after != before)
+            addToHistory (name, new Edits::SongSnapshot ([this] (const juce::String& song) { restoreSnapshot (song); }, before, after));
+
+        pushTracks();
+        pushSong();
+    };
+
+    if (action == "pickVersion" && aiTools != nullptr)
+    {
+        const auto setId = static_cast<int> (event.getProperty ("setId", 0));
+        const auto index = static_cast<int> (event.getProperty ("index", 0));
+        asOneStep ("Pick Version", [this, setId, index] { return aiTools->pickVersion (setId, index); });
+    }
+    else if (action == "memory")
+    {
+        const auto text = event.getProperty ("text", {}).toString().trim();
+        asOneStep (text.isEmpty() ? "Clear AI Memory" : "Edit AI Memory", [this, text] { engine.setAiMemory (text); return true; });
+    }
+    else if (action == "tutor")
+    {
+        aiTutor = static_cast<bool> (event.getProperty ("on", false));
+    }
+    else if (action == "openSkills")
+    {
+        // The user's own skills: a folder of .md files, with an example to start from.
+        const auto folder = AiTools::userSkillsFolder();
+        folder.createDirectory();
+
+        if (folder.findChildFiles (juce::File::findFiles, false, "*.md").isEmpty())
+            folder.getChildFile ("my-vocal-chain.md").replaceWithText (
+                "# My vocal chain: how I like vocals set up\n\n"
+                "Write your own instructions for Fanan AI in a file like this one (any name, ending .md).\n"
+                "Ask for it by name in the chat (/my-vocal-chain) or let Fanan AI read it when the job matches.\n\n"
+                "- A gentle high-pass around 90 Hz.\n"
+                "- Compression about 4 dB at the loudest words.\n"
+                "- A plate reverb on a send, short, and a quarter-note delay under it.\n");
+
+        folder.startAsProcess();
+    }
+
+    pushAi();
+}
+
+juce::String MainComponent::aiRequestContext() const
+{
+    juce::String context;
+
+    if (const auto memory = engine.getAiMemory().trim(); memory.isNotEmpty())
+        context << "\n\n(The song's memory, notes you kept with it: " << memory << ")";
+
+    if (aiTutor)
+        context << "\n\n(Show me is on: teach, don't do it for them. Find the screen's parts with screen_parts, point at one with point_at "
+                   "and say in a sentence what to do there, one step at a time; after each step wait for the user to say they did it. "
+                   "Change nothing in the song yourself unless they ask you to do it after all.)";
+
+    return context;
+}
+
 void MainComponent::addAiAccount (juce::var& state) const
 {
     // What an AI panel needs from the account: whether it can work now, and the credits.
@@ -1911,6 +2049,198 @@ void MainComponent::addAiAccount (juce::var& state) const
     fields->setProperty ("signedIn", server->isSignedIn());
     fields->setProperty ("credits", server->getCredits());
     fields->setProperty ("siteAvailable", server->hasSite());
+    fields->setProperty ("brain", brain->getState());   // which AI answers, and what it needs
+}
+
+void MainComponent::loadAiSettings()
+{
+    const auto saved = juce::JSON::parse (aiSettingsFile());
+    ai->setDeep (static_cast<bool> (saved.getProperty ("deep", false)));
+    brain->setSettings (AiBrain::Settings::fromVar (saved.getProperty ("brain", {})));
+
+    const auto keptMcp = saved.getProperty ("mcp", {});
+    mcpOn = static_cast<bool> (keptMcp.getProperty ("on", false));
+    mcpToken = keptMcp.getProperty ("token", {}).toString();
+    applyMcp();
+}
+
+void MainComponent::applyMcp()
+{
+    mcpProblem.clear();
+
+    if (! mcpOn)
+    {
+        mcp = nullptr;
+        return;
+    }
+
+    if (mcpToken.length() < 32)
+    {
+        mcpToken = juce::Uuid().toDashedString().removeCharacters ("-") + juce::Uuid().toDashedString().removeCharacters ("-");
+        saveAiSettings();
+    }
+
+    if (mcp != nullptr && mcp->isRunning())
+        return;
+
+    mcp = std::make_unique<McpServer> (McpServer::Hooks {
+        [] { return AiTools::definitions(); },
+        [this] (const juce::String& name, const juce::var& input, std::function<void (const juce::var&)> done)
+        {
+            if (ai != nullptr && ai->isBusy())
+                return done (juce::JSON::parse ("{\"error\":\"Fanan AI is working in Sonify right now: try again once it's done.\"}"));
+
+            if (aiTools == nullptr)
+                return done (juce::JSON::parse ("{\"error\":\"Sonify isn't ready.\"}"));
+
+            aiTools->setFromPhone (false);   // another app on this computer: Sonify asks at its screen
+
+            // Each call is one undo step, named after it, as Fanan AI's requests are.
+            const auto looking = AiTools::looksOnly (name);
+            const auto before = looking ? juce::String() : songSnapshot();
+
+            aiTools->runAsync (name, input, [safeThis = juce::Component::SafePointer<MainComponent> (this), name, looking, before, done] (const juce::var& result)
+            {
+                if (safeThis != nullptr && ! looking)
+                {
+                    const auto after = safeThis->songSnapshot();
+
+                    if (after != before)
+                        safeThis->addToHistory ("AI app: " + name, new Edits::SongSnapshot ([p = safeThis.getComponent()] (const juce::String& song) { p->restoreSnapshot (song); },
+                                                                                             before, after));
+
+                    safeThis->pushTracks();
+                    safeThis->pushSong();
+                    safeThis->pushAi();
+                }
+
+                done (result);
+            });
+        },
+        [this] { pushAi(); } });
+
+    if (! mcp->start (McpServer::defaultPort, mcpToken, mcpProblem))
+        mcp = nullptr;
+}
+
+juce::var MainComponent::mcpState() const
+{
+    juce::DynamicObject::Ptr state (new juce::DynamicObject());
+    state->setProperty ("on", mcpOn);
+    state->setProperty ("running", mcp != nullptr && mcp->isRunning());
+    state->setProperty ("problem", mcpProblem);
+
+    if (mcp != nullptr && mcp->isRunning())
+    {
+        state->setProperty ("url", "http://127.0.0.1:" + juce::String (mcp->getPort()) + "/mcp");
+        state->setProperty ("token", mcpToken);
+        state->setProperty ("client", mcp->getClientName());
+        state->setProperty ("calls", mcp->getCallCount());
+    }
+
+    return juce::var (state.get());
+}
+
+void MainComponent::saveAiSettings()
+{
+    juce::DynamicObject::Ptr saved (new juce::DynamicObject());
+    saved->setProperty ("deep", ai->isDeep());
+    saved->setProperty ("brain", brain->getSettings().toVar (true));   // on this computer only, the key too
+
+    juce::DynamicObject::Ptr keptMcp (new juce::DynamicObject());
+    keptMcp->setProperty ("on", mcpOn);
+    keptMcp->setProperty ("token", mcpToken);
+    saved->setProperty ("mcp", juce::var (keptMcp.get()));
+    aiSettingsFile().replaceWithText (juce::JSON::toString (juce::var (saved.get())));
+}
+
+void MainComponent::handleAiBrain (const juce::var& event)
+{
+    // The AI settings panel: { action: "set" (with the fields that change), "models", "test" }.
+    const auto action = event.getProperty ("action", "set").toString();
+
+    auto reply = [this] (const juce::String& kind, const juce::Result& result, const juce::var& answer)
+    {
+        juce::DynamicObject::Ptr out (new juce::DynamicObject());
+        out->setProperty ("kind", kind);
+        out->setProperty ("ok", result.wasOk());
+        out->setProperty ("message", result.getErrorMessage());
+        out->setProperty ("answer", answer);
+
+        if (webView != nullptr)
+            webView->emitEventIfBrowserIsVisible ("aiBrainReply", juce::var (out.get()));
+    };
+
+    if (action == "models")
+    {
+        brain->listLocalModels ([reply] (const juce::Result& result, const juce::var& answer) { reply ("models", result, answer); });
+        return;
+    }
+
+    if (action == "test")
+    {
+        brain->test ([reply] (const juce::Result& result, const juce::var& answer) { reply ("test", result, answer); });
+        return;
+    }
+
+    // Sonify for other AI apps (MCP): on or off, or a new token (apps given the old one stop).
+    if (action == "mcp")
+    {
+        if (event.hasProperty ("on"))
+            mcpOn = static_cast<bool> (event.getProperty ("on", false));
+
+        if (static_cast<bool> (event.getProperty ("newToken", false)))
+        {
+            mcpToken.clear();
+            mcp = nullptr;
+        }
+
+        applyMcp();
+        saveAiSettings();
+        pushAi();
+        return;
+    }
+
+    // Not while a request runs: its steps go on with the AI that began it.
+    if (ai->isBusy())
+    {
+        reply ("set", juce::Result::fail ("Wait for Fanan AI to finish (or press Stop), then change it."), {});
+        pushAi();
+        return;
+    }
+
+    auto now = brain->getSettings();
+
+    if (event.hasProperty ("kind"))
+        now.kind = AiBrain::kindFromName (event.getProperty ("kind", {}).toString());
+
+    if (event.hasProperty ("localServer"))
+    {
+        const auto chosen = event.getProperty ("localServer", {}).toString() == "openai" ? AiBrain::LocalServer::openAi
+                                                                                         : AiBrain::LocalServer::ollama;
+        if (chosen != now.localServer)
+        {
+            now.localServer = chosen;
+            now.localUrl.clear();      // the new kind's usual address
+            now.localModel.clear();    // the models are the other server's
+        }
+    }
+
+    if (event.hasProperty ("localUrl"))
+        now.localUrl = event.getProperty ("localUrl", {}).toString().trim();
+
+    if (event.hasProperty ("localModel"))
+        now.localModel = event.getProperty ("localModel", {}).toString().trim();
+
+    if (event.hasProperty ("localContext"))
+        now.localContext = juce::jlimit (4096, 262144, (int) event.getProperty ("localContext", 32768));
+
+    if (event.hasProperty ("apiKey"))
+        now.apiKey = event.getProperty ("apiKey", {}).toString().trim();
+
+    brain->setSettings (now);
+    saveAiSettings();
+    pushAi();
 }
 
 void MainComponent::pushAi()
@@ -1920,6 +2250,19 @@ void MainComponent::pushAi()
 
     auto state = ai->getState();
     addAiAccount (state);
+
+    // The plan, the versions to pick from, the song's memory and Show me (AiTools, AiToolsMore.cpp).
+    if (aiTools != nullptr)
+    {
+        auto* fields = state.getDynamicObject();
+        fields->setProperty ("plan", aiTools->getPlan());
+        fields->setProperty ("versions", aiTools->getVersions());
+        fields->setProperty ("memory", engine.getAiMemory());
+        fields->setProperty ("tutor", aiTutor);
+        fields->setProperty ("skillsFolder", AiTools::userSkillsFolder().getFullPathName());
+        fields->setProperty ("mcp", mcpState());
+    }
+
     webView->emitEventIfBrowserIsVisible ("aiState", state);
 
     // The Plugins Creator Studio's AI panel and the Guide's follow the account too.
@@ -1985,7 +2328,8 @@ void MainComponent::askFromPhone (const juce::String& text, bool spoken)
         return;
     }
 
-    ai->send (text, spoken ? AiAgent::Origin::phoneVoice : AiAgent::Origin::typed);
+    aiTools->setFromPhone (true);   // away from the screen: its Yes/No questions are asked in the reply
+    ai->send (text, spoken ? AiAgent::Origin::phoneVoice : AiAgent::Origin::phone, {}, aiRequestContext());
 }
 
 void MainComponent::loadVoiceInput()
@@ -2108,7 +2452,8 @@ void MainComponent::runVoiceCommand (const juce::String& command)
         if (ai->isBusy())
             return voiceProblem ("Fanan AI is still working on the last request.");
 
-        ai->send (command, AiAgent::Origin::voice);
+        aiTools->setFromPhone (false);
+        ai->send (command, AiAgent::Origin::voice, {}, aiRequestContext());
 
         if (! ai->isBusy())
             return voiceProblem ("Fanan AI couldn't take that: the AI panel says why.");
@@ -2248,6 +2593,7 @@ void MainComponent::setInternetBlocked (bool blocked)
     internetBlockedFile().replaceWithText (juce::JSON::toString (juce::var (saved.get())));
 
     cloud->setBlocked (blocked);
+    brain->setBlocked (blocked);    // a local model works on; the own key waits
     server->setBlocked (blocked);   // tells the page (the account and the AI panel)
     Settings::setInternetBlocked (blocked);   // the Plugins Creator Studio's gallery
     pushAi();
@@ -4786,6 +5132,22 @@ void MainComponent::finishStems (const StemSplitter::Result& result)
 
 void MainComponent::emitStems (const juce::String& state, double progress, const juce::String& error, const juce::Array<juce::var>& trackIds)
 {
+    // Fanan AI said what it would do once the stems were in (split_stems' then): it carries on now.
+    if (aiTools != nullptr && (state == "done" || state == "failed" || state == "cancelled"))
+    {
+        const auto then = aiTools->takeAfterStems();
+
+        if (state == "done" && then.isNotEmpty() && ! trackIds.isEmpty() && ai != nullptr)
+        {
+            juce::StringArray ids;
+
+            for (const auto& id : trackIds)
+                ids.add (id.toString());
+
+            ai->resume ("The stems are in, on tracks " + ids.joinIntoString (", "), then);
+        }
+    }
+
     if (webView == nullptr)
         return;
 
@@ -7047,8 +7409,11 @@ void MainComponent::loadPluginInto (int channel, const juce::File& file, const j
         safeThis->pushTracks();
 
         // A plugin the user just put on a channel opens its window at once (from then on it opens
-        // when they open it).
-        if (result.wasOk())
+        // when they open it). An effect on the channel the FX chain panel shows goes on its card
+        // there instead.
+        const bool onItsCard = insertId != AudioEngine::instrumentSlot && safeThis->fxChainShownChannel == channel;
+
+        if (result.wasOk() && ! onItsCard)
             safeThis->openPluginScreen (channel, insertId);
     });
 }

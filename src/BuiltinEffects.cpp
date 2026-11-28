@@ -438,10 +438,10 @@ namespace
                                  { SweetParam::peakCeiling, "Peak Ceiling",  3.0,   24.0,   12.0, "dB", 1 },
                                  { SweetParam::peakRatio,   "Peak Ratio",    1.0,   20.0,    4.0, ":1", 1 },
                                  { SweetParam::tameOn,      "Tame",          0.0,    1.0,    1.0, "",   0, true, false, true, nullptr, { "Off", "On" } },
-                                 { SweetParam::tameDepth,   "Tame Depth",    0.0,   12.0,    4.0, "dB", 1 },
+                                 { SweetParam::tameDepth,   "Tame Depth",    0.0,   12.0,    6.0, "dB", 1 },
                                  { SweetParam::tameFreq,    "Tame Freq",  1500.0, 8000.0, 4000.0, "Hz", 0 },
                                  { SweetParam::roundOn,     "Round",         0.0,    1.0,    1.0, "",   0, true, false, true, nullptr, { "Off", "On" } },
-                                 { SweetParam::roundDrive,  "Round Drive",   0.0,  100.0,   25.0, "%",  0 },
+                                 { SweetParam::roundDrive,  "Round Drive",   0.0,  100.0,   40.0, "%",  0 },
                                  { SweetParam::roundMix,    "Round Mix",     0.0,  100.0,  100.0, "%",  0 }
                              })
         {
@@ -481,6 +481,15 @@ namespace
             params.roundOn = valueOf (SweetParam::roundOn) > 0.5;
             params.roundDrive = percent (valueOf (SweetParam::roundDrive));
             params.roundMix = percent (valueOf (SweetParam::roundMix));
+
+            // Tuned for everyday tracks, not only a drum kit (GrexFx.h, Params): TAME starts when
+            // 5% of the sound sits above its frequency (a bright synth is about 14%, a cymbal
+            // more than half) and is at full depth by 30%; ROUND leans (even harmonics, warmth)
+            // and puts back the level it took.
+            params.tameKnee = 0.05f;
+            params.tameFull = 0.3f;
+            params.roundEven = 0.35f;
+            params.roundMakeup = true;
         }
 
         void processAudio (float* left, float* right, int numSamples) noexcept override

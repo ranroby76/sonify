@@ -57,6 +57,16 @@ public:
 
     using Done = std::function<void (const juce::Result& result, const juce::var& answer)>;
 
+    /** Another AI that answers Sonify AI's steps in place of Fanan's server (AiBrain: a local
+        model, or the user's own key), when the user chose one. chat answers in the same format. */
+    struct ChatRoute
+    {
+        virtual ~ChatRoute() = default;
+        virtual bool takes (const juce::String& mode) const = 0;   // whether it answers this mode now
+        virtual void chat (const juce::var& request, Done done) = 0;
+        virtual juce::String whyNotSent() const = 0;               // what keeps it from working (empty: nothing)
+    };
+
     explicit FananServer (Settings settings);
     ~FananServer() override;
 
@@ -103,6 +113,12 @@ public:
     /** Sends one step of a Sonify AI request: { system, tools, messages, max_tokens }.
         The answer holds { content, stop, used, credits }. */
     void chat (const juce::var& request, Done done);
+
+    /** The AI the user chose in place of Fanan AI (none: Fanan AI). Message thread; it outlives this. */
+    void setChatRoute (ChatRoute* newRoute) noexcept   { route = newRoute; }
+
+    /** The chosen AI when it answers this mode now (chat goes to it), or none (Fanan's server). */
+    ChatRoute* chatRouteFor (const juce::String& mode) const   { return route != nullptr && route->takes (mode) ? route : nullptr; }
 
     /** Sends one step of the Plugins Creator Studio's Sonify AI (Stella AI Studio's builder, with
         its own settings on the server: its stellaChat function). Through Fanan's relay when the
@@ -184,6 +200,7 @@ private:
 
     const Settings settings;
     juce::String key;   // set once in the constructor, then only read
+    ChatRoute* route = nullptr;   // the AI the user chose in place of Fanan AI (message thread)
 
     mutable juce::CriticalSection stateLock;
     Status status = Status::checking;

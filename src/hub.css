@@ -812,6 +812,70 @@ body.booting #start-page { display: none !important; }
 }
 .ai-flag-chip svg { width: 11px; height: 11px; }
 
+/* Who answers (hub-ai.js): Fanan AI, a local model, or the user's own Anthropic key. */
+.ai-gear {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;
+  border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--muted); cursor: pointer;
+}
+.ai-gear svg { width: 14px; height: 14px; }
+.ai-gear:hover { border-color: #55585e; color: var(--text); }
+.ai-gear.on { border-color: var(--accent); color: var(--bright); }
+.ai-mcp { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; }
+.ai-mcp > label.ai-brain-row { cursor: pointer; }
+.ai-mcp > label.ai-brain-row > input { flex: none; height: auto; margin: 0; }
+.ai-mcp > label.ai-brain-row b { color: var(--bright); }
+
+/* The plan, versions of a part, the song's memory, slash commands and Show me's pointer (hub-ai.js). */
+.ai-plan { flex: none; padding: 6px 8px; border-top: 1px solid var(--line); font-size: 12px; max-height: 30%; overflow: auto; }
+.ai-plan-title { color: var(--bright); font-weight: 600; margin-bottom: 3px; }
+.ai-plan-steps { margin: 0; padding-left: 20px; color: var(--text); line-height: 1.45; }
+.ai-plan-steps li.done { color: var(--muted); text-decoration: line-through; }
+.ai-versions { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--line); font-size: 12px; }
+.ai-version-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ai-version-name { color: var(--muted); margin-right: 4px; }
+.ai-memory textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 70px; font: inherit; }
+.ai-composer { position: relative; }
+.ai-slash {
+  position: absolute; left: 8px; right: 8px; bottom: calc(100% - 4px); z-index: 5; display: flex; flex-direction: column;
+  background: var(--panel, #1f2124); border: 1px solid var(--line); border-radius: 6px; padding: 3px; max-height: 240px; overflow: auto;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+.ai-slash-item { display: flex; gap: 8px; align-items: baseline; text-align: left; background: none; border: none; color: var(--text); padding: 4px 6px; border-radius: 4px; font-size: 12px; cursor: pointer; }
+.ai-slash-item:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ai-slash-item b { color: var(--bright); flex: none; min-width: 78px; }
+.ai-slash-item span { color: var(--muted); }
+.ai-local-note { white-space: pre-wrap; color: var(--muted); font-size: 12px; border-left: 2px solid var(--accent); padding: 2px 8px; }
+.ai-pointer { position: fixed; inset: 0; pointer-events: none; z-index: 9999; }
+.ai-pointer-ring {
+  position: fixed; border: 2px solid #ffd34d; border-radius: 8px; box-shadow: 0 0 0 4px rgba(255, 211, 77, 0.25), 0 0 18px rgba(255, 211, 77, 0.6);
+  animation: ai-pointer-pulse 1.2s ease-in-out infinite;
+}
+.ai-pointer-note {
+  position: fixed; max-width: 280px; background: #ffd34d; color: #1a1a1a; font-size: 12px; line-height: 1.4; padding: 6px 9px;
+  border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+.ai-pointer-note.above { transform: translateY(-100%); }
+@keyframes ai-pointer-pulse { 50% { box-shadow: 0 0 0 7px rgba(255, 211, 77, 0.12), 0 0 24px rgba(255, 211, 77, 0.8); } }
+@media (prefers-reduced-motion: reduce) { .ai-pointer-ring { animation: none; } }
+
+.ai-brain {
+  flex: none; display: flex; flex-direction: column; gap: 6px; max-height: 60%; overflow: auto;
+  padding: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--text);
+}
+.ai-brain-head { display: flex; align-items: center; gap: 6px; }
+.ai-brain-kinds { display: flex; flex-direction: column; gap: 4px; }
+.ai-brain-kind { display: flex; align-items: flex-start; gap: 6px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.ai-brain-kind:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.ai-brain-kind input { margin: 2px 0 0; flex: none; }
+.ai-brain-kind span { color: var(--muted); line-height: 1.35; }
+.ai-brain-kind b { color: var(--bright); margin-right: 4px; }
+.ai-brain-part { display: flex; flex-direction: column; gap: 5px; }
+.ai-brain-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ai-brain-row > label { flex: none; width: 56px; color: var(--muted); }
+.ai-brain-row > input, .ai-brain-row > select { flex: 1; min-width: 0; height: 24px; }
+.ai-brain-note { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.4; min-width: 0; }
+.ai-brain-row .spacer { flex: 1; }
+
 /* ------------------------------------------------------------------ the AI Assistant window (hub-ai.js) */
 /* Over the studios, under the plugin windows, menus and dialogs; dragged by its bar, sized by its corner. */
 .aia-window {

@@ -181,6 +181,11 @@
       log.appendChild(box);
     }
 
+    if (localNote) {
+      const note = element("div", "ai-local-note", localNote);
+      note.dir = "auto";
+      log.appendChild(note);
+    }
     if (state.busy) log.appendChild(element("div", "ai-working", state.stopping ? "Stopping after this step\u2026" : "Fanan AI is working\u2026"));
     if (nearBottom || state.busy) log.scrollTop = log.scrollHeight;
 
@@ -198,11 +203,20 @@
     $("ai-stop").disabled = state.stopping;
     $("ai-clear").disabled = state.busy || !state.entries.length;
     renderDeep();
+    renderBrain();
+    renderExtras();
 
     // The account's credits, with a way to get more.
     const credits = $("ai-credits");
     credits.replaceChildren();
-    if (state.signedIn && state.credits >= 0) {
+    if (notFanan()) {
+      // Who answers instead of the credits (no credits are used).
+      const who = element("button", "ai-buy", brain().label || "");
+      who.type = "button";
+      who.title = "Who answers: press to change it";
+      who.addEventListener("click", () => openBrain(true));
+      credits.appendChild(who);
+    } else if (state.signedIn && state.credits >= 0) {
       credits.appendChild(document.createTextNode(`${state.credits} ${state.credits === 1 ? "credit" : "credits"}`));
       if (state.siteAvailable) {
         const buy = element("button", "ai-buy", "Buy credits");
@@ -216,6 +230,8 @@
 
   /** [why Fanan AI can't work right now, what a button does about it, the button's text]. */
   function whyNot() {
+    // A local model or the user's own key: only what that one needs (no account, no credits).
+    if (notFanan()) return brain().why ? [brain().why, () => openBrain(true), "AI settings"] : [""];
     const tryAgain = () => Hub.send("accountCheck");
     if (!state.configured) return ["Fanan AI isn't set up in this build yet."];
     if (state.blocked) return ["The internet is blocked (top left): Fanan AI works through it."];
@@ -227,11 +243,48 @@
     return [""];
   }
 
+  /** What the user has picked on the page, for Fanan AI's get_song ("selection"): song positions
+      in quarter notes (the native side turns them into bars). */
+  function selection() {
+    const out = {};
+    const clips = Hub.state.selectedClips || [];
+    if (clips.length) {
+      out.clips = [];
+      for (const track of Hub.state.tracks || [])
+        for (const clip of track.clips || [])
+          if (clips.includes(clip.id)) out.clips.push({ trackId: track.id, clipId: clip.id, start: clip.start, length: clip.length });
+    }
+    const range = Hub.arrange && Hub.arrange.rangeSelection ? Hub.arrange.rangeSelection() : null;
+    if (range) out.range = { from: range.from, to: range.to, trackIds: range.trackIds };
+    const ed = Hub.editor;
+    if (ed && ed.isOpen()) {
+      const s = ed.state;
+      const picked = s.notes.filter((n) => n.selected);
+      out.editor = { trackId: s.trackId, clipId: s.clipId,
+                     notes: picked.slice(0, 256).map((n) => ({ pitch: n.pitch, start: n.start, length: n.length, velocity: n.velocity })),
+                     selectedCount: picked.length };
+      if (s.range) out.editor.range = { from: s.range.from, to: s.range.to };
+    }
+    return out;
+  }
+
   function send() {
-    const text = $("ai-input").value.trim();
-    if (!text || state.busy || $("ai-input").disabled) return;
+    let text = $("ai-input").value.trim();
+    if (!text || $("ai-input").disabled) return;
+    if (text.startsWith("/") && text.length > 1) {
+      const local = !["/mixcheck", "/chords", "/versions", "/sounds", "/plan"].includes(text.split(/\s+/)[0].toLowerCase())
+                    && SLASH.some(([c]) => c === text.split(/\s+/)[0].toLowerCase());
+      if (state.busy && !local) return;
+      const expanded = slashCommand(text);
+      $("ai-input").value = "";
+      renderSlash();
+      if (!expanded) return;
+      text = expanded;
+    }
+    if (state.busy) return;
+    localNote = "";
     const studio = $("ai-flag").value;
-    Hub.send("aiSend", studio ? { text, studio } : { text });
+    Hub.send("aiSend", studio ? { text, studio, selection: selection() } : { text, selection: selection() });
     $("ai-input").value = "";
   }
 
@@ -242,6 +295,7 @@
   function renderDeep() {
     const button = $("ai-deep");
     const stepped = Boolean(state.deepNow) && !state.deep;
+    button.hidden = brain().kind === "local";   // one model there: nothing deeper to go to
     button.classList.toggle("on", Boolean(state.deep));
     button.classList.toggle("stepped", stepped);
     button.setAttribute("aria-pressed", state.deep ? "true" : "false");
@@ -251,6 +305,76 @@
         ? "This request got long, so Fanan AI went deep by itself to finish it. Press to keep every request deep."
         : "Deep: every request to Fanan AI's strongest model, for big jobs (twice the credits). Off, the quick model takes it and a long request finishes deep by itself.";
   }
+
+  // ---------------------------------------------------------------- who answers (AiBrain)
+  /** Fanan AI, a local model on this computer (Ollama, LM Studio...), or the user's own Anthropic
+      key. The same assistant whichever: only each step's call to the model goes elsewhere. The
+      settings are kept by Sonify, the key on this computer only (the page is told its last four). */
+  let brainOpen = false;
+  let brainModels = [];          // the local server's models, as it last said
+  let brainResult = "";          // the Test's (or a failure's) line
+
+  const brain = () => state.brain || { kind: "fanan" };
+  const notFanan = () => brain().kind !== "fanan";
+
+  function openBrain(open = !brainOpen) {
+    brainOpen = open;
+    renderBrain();
+    if (brainOpen && brain().kind === "local" && !brainModels.length) Hub.send("aiBrain", { action: "models" });
+  }
+
+  function renderBrain() {
+    const b = brain();
+    $("ai-brain").hidden = !brainOpen;
+    $("ai-brain-button").classList.toggle("on", brainOpen || notFanan());
+    $("ai-brain-button").setAttribute("aria-expanded", brainOpen ? "true" : "false");
+    for (const radio of document.querySelectorAll('input[name="ai-brain-kind"]')) {
+      radio.checked = radio.value === b.kind;
+      radio.disabled = Boolean(state.busy);
+    }
+    $("ai-brain-local").hidden = b.kind !== "local";
+    $("ai-brain-key").hidden = b.kind !== "ownKey";
+    $("ai-brain-test").hidden = b.kind === "fanan";
+
+    $("ai-brain-server").value = b.localServer || "ollama";
+    const url = $("ai-brain-url");
+    if (document.activeElement !== url) url.value = b.localUrl || "";
+    url.placeholder = b.localUrlShown || "";
+    $("ai-brain-context-row").hidden = b.localServer === "openai";   // LM Studio sets it in its own window
+    $("ai-brain-context").value = String(b.localContext || 32768);
+
+    const models = $("ai-brain-model");
+    const names = [...brainModels];
+    if (b.localModel && !names.includes(b.localModel)) names.unshift(b.localModel);
+    models.replaceChildren();
+    if (!names.length) models.appendChild(new Option("Press Refresh to list the models", ""));
+    else if (!b.localModel) models.appendChild(new Option("Choose a model", ""));
+    for (const name of names) models.appendChild(new Option(name, name));
+    models.value = b.localModel || "";
+
+    $("ai-brain-keyhint").textContent = b.hasKey ? `A key is saved${b.keyHint ? ` (it ends in ${b.keyHint})` : ""}.` : "No key saved yet.";
+    $("ai-brain-removekey").hidden = !b.hasKey;
+    $("ai-brain-result").textContent = brainResult;
+
+    // Who answers, on the window's bar.
+    const sub = $("ai-window").querySelector(".aia-sub");
+    if (sub) sub.textContent = b.label || "Fanan AI";
+  }
+
+  Hub.on("aiBrainReply", (data) => {
+    if (data.kind === "models") {
+      brainModels = (data.answer && data.answer.models) || [];
+      brainResult = data.ok ? (brainModels.length ? "" : "The server has no models yet: download one there first (in Ollama: ollama pull qwen3:30b).") : data.message;
+    } else if (data.kind === "test") {
+      const a = data.answer || {};
+      brainResult = data.ok
+        ? `It answered in ${Number(a.seconds || 0).toFixed(1)} s${a.model ? ` (${a.model})` : ""}: ${(a.reply || "").trim().slice(0, 60) || "(no words)"}`
+        : data.message;
+    } else if (!data.ok) {
+      brainResult = data.message;
+    }
+    renderBrain();
+  });
 
   // ---------------------------------------------------------------- the flag
   const FLAG_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 14.5V2M3.5 2.5h8.2l-1.8 3 1.8 3H3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg>';
@@ -429,6 +553,249 @@
     }
   });
 
+  // ---------------------------------------------------------------- what only the page can do
+  // Fanan AI's tools that run here (AiToolsMore.cpp): Magenta's models and the built-in MIDI
+  // tools on a clip, and Show me's look at the screen and its pointer. Each answers aiPageReply.
+  function settingValue(param, given) {
+    if (param.choices && typeof given === "string") {
+      const at = param.choices.findIndex((c) => String(c).toLowerCase() === given.toLowerCase());
+      if (at >= 0) return at;
+    }
+    if (typeof given === "boolean") return given ? 1 : 0;
+    const value = Number(given);
+    return Number.isFinite(value) ? Hub.clamp(value, param.min, param.max) : param.value;
+  }
+
+  function generatorList() {
+    const api = Hub.midiGenerators;
+    if (!api) return { error: "The MIDI generators aren't here yet." };
+    const list = api.list();
+    const settingsOf = (key) => (api.params(key) || []).map((p) => ({ id: p.id, name: p.name, min: p.min, max: p.max,
+                                                                    ...(p.choices ? { choices: p.choices } : {}), default: p.value }));
+    return {
+      magenta_on_this_build: Boolean(list.magentaBuilt),
+      magenta: list.magenta.map((t) => ({ key: t.key, name: t.name, about: t.description, installed: t.installed, drums: t.drums,
+                                          does: t.actions, ...(t.installed ? { settings: settingsOf(t.key) } : {}) })),
+      builtin: list.builtin.map((t) => ({ key: t.key, name: t.name }))
+    };
+  }
+
+  async function runGenerator(args) {
+    const api = Hub.midiGenerators;
+    if (!api) return { error: "The MIDI generators aren't here yet." };
+    const find = (trackId, clipId) => {
+      const track = Hub.trackById(Number(trackId));
+      const clip = track && (track.clips || []).find((c) => c.id === Number(clipId));
+      return track && clip ? { track, clip } : null;
+    };
+    const first = find(args.track_id, args.clip_id);
+    if (!first) return { error: `There's no clip ${args.clip_id} on track ${args.track_id}.` };
+    const key = String(args.key || "");
+    const entry = api.list().magenta.find((t) => t.key === key);
+    if (entry && !entry.installed) return { error: `${entry.name} isn't installed: the user installs it in the Browser's MIDI tab (a download, no credits).` };
+
+    // Settings by id or name, the action by its name too; then the settings that depend on it.
+    const values = {};
+    const given = args.settings || {};
+    for (let round = 0; round < 2; round++)
+      for (const param of api.params(key, values) || []) {
+        const match = Object.keys(given).find((k) => k.toLowerCase() === param.id.toLowerCase() || k.toLowerCase() === String(param.name).toLowerCase()
+                                                     || (param.id === "action" && k.toLowerCase() === "do"));
+        values[param.id] = match !== undefined ? settingValue(param, given[match]) : (values[param.id] !== undefined ? values[param.id] : param.value);
+      }
+    const choice = api.choice(key, values);
+    if (!choice) return { error: `There's no MIDI generator ${key}: midi_generators lists them.` };
+    const clips = [first];
+    if (choice.tool && choice.action === "morph") {
+      const other = find(args.other_track_id !== undefined ? args.other_track_id : args.track_id, args.other_clip_id);
+      if (!other) return { error: "Blending goes from one clip to another: give other_clip_id (and other_track_id when it's on another track)." };
+      clips.push(other);
+    }
+    const result = (await api.apply(clips, choice)) || {};
+    return { ok: true, label: result.label || "The generator", new_track: Boolean(result.newTrack), changed: result.changed !== false };
+  }
+
+  function visible(el) {
+    if (!el.isConnected || el.closest("[hidden]") || el.closest("#ai-window")) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 2 && r.height > 2 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth
+      && getComputedStyle(el).visibility !== "hidden";
+  }
+
+  let partCount = 0;
+  function screenParts(args) {
+    const words = String(args.filter || "").toLowerCase().split(/\s+/).filter(Boolean);
+    const parts = [];
+    for (const el of document.querySelectorAll("button, [role=tab], [role=menuitem], select, input, a[href], [data-command], .menu-title, .t-button")) {
+      if (!visible(el)) continue;
+      const label = (el.getAttribute("aria-label") || el.title || el.textContent || el.placeholder || el.value || "").replace(/\s+/g, " ").trim().slice(0, 70);
+      if (!label) continue;
+      if (words.length && !words.every((w) => label.toLowerCase().includes(w))) continue;
+      if (!el.id && !el.dataset.aiPart) el.dataset.aiPart = `part${++partCount}`;
+      parts.push({ id: el.id || el.dataset.aiPart, label, kind: el.tagName.toLowerCase() === "select" ? "list" : el.tagName.toLowerCase() === "input" ? "field" : "button" });
+      if (parts.length >= 140) break;
+    }
+    return { parts, note: parts.length >= 140 ? "Only the first 140: give filter words for the rest." : "" };
+  }
+
+  let pointer = null;
+  function pointAt(args) {
+    const id = String(args.id || "");
+    const el = document.getElementById(id) || document.querySelector(`[data-ai-part="${CSS.escape(id)}"]`);
+    if (!el || !visible(el)) return { error: "That part isn't on the screen now: call screen_parts again." };
+    if (pointer) pointer.remove();
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const r = el.getBoundingClientRect();
+    pointer = element("div", "ai-pointer");
+    const ring = element("div", "ai-pointer-ring");
+    Object.assign(ring.style, { left: `${r.left - 6}px`, top: `${r.top - 6}px`, width: `${r.width + 12}px`, height: `${r.height + 12}px` });
+    const note = element("div", "ai-pointer-note", String(args.text || "").slice(0, 300));
+    note.dir = "auto";
+    const below = r.bottom + 90 < innerHeight;
+    Object.assign(note.style, { left: `${Hub.clamp(r.left, 8, innerWidth - 288)}px`, top: below ? `${r.bottom + 12}px` : `${Math.max(8, r.top - 12)}px` });
+    if (!below) note.classList.add("above");
+    pointer.append(ring, note);
+    document.body.appendChild(pointer);
+    const gone = () => { if (pointer) { pointer.remove(); pointer = null; } document.removeEventListener("pointerdown", gone, true); };
+    setTimeout(() => document.addEventListener("pointerdown", gone, true), 0);
+    setTimeout(gone, 20000);
+    return { ok: true };
+  }
+
+  Hub.on("aiPageCall", async (request) => {
+    let result;
+    try {
+      const args = request.args || {};
+      if (request.call === "midi_generators") result = generatorList();
+      else if (request.call === "run_midi_generator") result = await runGenerator(args);
+      else if (request.call === "screen_parts") result = screenParts(args);
+      else if (request.call === "point_at") result = pointAt(args);
+      else result = { error: `The page can't do ${request.call}.` };
+    } catch (error) {
+      result = { error: error && error.message ? error.message : String(error) };
+    }
+    Hub.send("aiPageReply", { id: request.id, result });
+  });
+
+  // ---------------------------------------------------------------- the plan, versions, memory
+  function renderExtras() {
+    // The plan of a long request, ticked off as it goes.
+    const plan = $("ai-plan");
+    plan.replaceChildren();
+    const p = state.plan;
+    plan.hidden = !(p && p.steps && p.steps.length);
+    if (!plan.hidden) {
+      plan.appendChild(element("div", "ai-plan-title", p.title || "The plan"));
+      const list = element("ol", "ai-plan-steps");
+      for (const step of p.steps) list.appendChild(element("li", step.done ? "done" : "", step.text));
+      plan.appendChild(list);
+    }
+
+    // Versions of a part: the user hears each with a click (one undo step).
+    const bar = $("ai-versions");
+    bar.replaceChildren();
+    const sets = state.versions || [];
+    bar.hidden = !sets.length;
+    for (const set of sets) {
+      const row = element("div", "ai-version-row");
+      row.appendChild(element("span", "ai-version-name", set.name));
+      set.labels.forEach((label, index) => {
+        const b = element("button", "plain-button small" + (index === set.picked ? " primary" : ""), `${index + 1}. ${label}`);
+        b.type = "button";
+        b.title = "Hear this version (Undo goes back)";
+        b.addEventListener("click", () => Hub.send("aiExtras", { action: "pickVersion", setId: set.id, index }));
+        row.appendChild(b);
+      });
+      bar.appendChild(row);
+    }
+
+    // Sonify for other AI apps (MCP).
+    const mcp = state.mcp || {};
+    $("ai-mcp-on").checked = Boolean(mcp.on);
+    $("ai-mcp-details").hidden = !mcp.on;
+    $("ai-mcp-url").value = mcp.url || "";
+    $("ai-mcp-token").value = mcp.token || "";
+    $("ai-mcp-status").textContent = mcp.problem ? `It couldn't start: ${mcp.problem}`
+      : !mcp.running ? "" : mcp.client ? `${mcp.client} is connected. Calls so far: ${mcp.calls || 0}. Each is one undo step.`
+      : "Waiting for an app. Give it the address and the token (Copy setup), as an MCP server over HTTP.";
+
+    $("ai-tutor").setAttribute("aria-pressed", state.tutor ? "true" : "false");
+    $("ai-tutor").classList.toggle("on", Boolean(state.tutor));
+    $("ai-memory-button").classList.toggle("on", Boolean(state.memory));
+    if (memoryOpen && document.activeElement !== $("ai-memory-text")) $("ai-memory-text").value = state.memory || "";
+  }
+
+  let memoryOpen = false;
+  function openMemory(open = !memoryOpen) {
+    memoryOpen = open;
+    $("ai-memory").hidden = !open;
+    $("ai-memory-button").setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) { $("ai-memory-text").value = state.memory || ""; $("ai-memory-text").focus(); }
+  }
+
+  // ---------------------------------------------------------------- slash commands
+  const SLASH = [
+    ["/mixcheck", "Measure the mix, find the biggest problems and fix them (before and after numbers)"],
+    ["/chords", "The chords of the selected track, bar by bar"],
+    ["/versions", "Two or three versions of a part to pick from: /versions a bass line for the chorus"],
+    ["/sounds", "Find sounds in your folders: /sounds punchy kick"],
+    ["/plan", "Plan a big job first and wait for your OK: /plan arrange the song into verse, chorus, bridge"],
+    ["/remember", "Keep a note with this song: /remember the vocal is the star, keep it upfront"],
+    ["/memory", "See and edit what Fanan AI keeps with this song"],
+    ["/forget", "Clear the song's memory"],
+    ["/show", "Show me: Fanan AI points at the screen and teaches you, instead of doing it"],
+    ["/skills", "Open your own skills' folder (a .md file each); use one with /its-name"],
+    ["/help", "These commands"],
+  ];
+
+  let localNote = "";   // a line from the page itself, under the conversation until the next request
+  function slashCommand(text) {
+    const [head, ...restWords] = text.split(/\s+/);
+    const name = head.toLowerCase();
+    const rest = restWords.join(" ").trim();
+    switch (name) {
+      case "/help":     localNote = SLASH.map(([c, about]) => `${c}  ${about}`).join("\n"); render(); return null;
+      case "/memory":   openMemory(true); return null;
+      case "/forget":   if (window.confirm("Clear what Fanan AI keeps with this song?")) Hub.send("aiExtras", { action: "memory", text: "" }); return null;
+      case "/remember":
+        if (!rest) { openMemory(true); return null; }
+        Hub.send("aiExtras", { action: "memory", text: (state.memory ? state.memory + "\n" : "") + rest });
+        localNote = "Kept with the song: " + rest; render(); return null;
+      case "/show": case "/tutor":
+        Hub.send("aiExtras", { action: "tutor", on: !state.tutor });
+        localNote = state.tutor ? "Show me is off: Fanan AI does it for you again." : "Show me is on: ask how to do something, and Fanan AI points the way.";
+        render(); return null;
+      case "/skills":   Hub.send("aiExtras", { action: "openSkills" }); localNote = "Your skills' folder: write a .md file there, then use it with /its-name."; render(); return null;
+      case "/mixcheck":
+        return "Check my mix: measure_mix first, then tell me the three biggest problems with their numbers, fix them (EQ, levels, compression; "
+             + "on the Analog Board when it mixes the song), measure again and show the before and after numbers side by side." + (rest ? " Also: " + rest : "");
+      case "/chords":   return "Detect the chords (detect_chords) of " + (rest || "the selected track") + " and tell me them bar by bar.";
+      case "/versions": return "Write two or three versions (write_versions) of " + (rest || "the part we're working on") + ", each a different idea.";
+      case "/sounds":   return "Find sounds (find_sounds) for: " + (rest || "what this song needs next") + ". List the best few; import one only when I say.";
+      case "/plan":     return "Plan this first with show_plan and wait for my OK before doing anything: " + rest;
+      default:
+        // One of the user's own skills, by its name.
+        return `Read my skill "${head.slice(1)}" (read_skill) and follow it` + (rest ? ` for this: ${rest}` : ".");
+    }
+  }
+
+  function renderSlash() {
+    const box = $("ai-slash");
+    const text = $("ai-input").value;
+    const typing = /^\/\S*$/.test(text);
+    box.replaceChildren();
+    box.hidden = !typing;
+    if (!typing) return;
+    for (const [command, about] of SLASH.filter(([c]) => c.startsWith(text.toLowerCase()))) {
+      const item = element("button", "ai-slash-item");
+      item.type = "button";
+      item.append(element("b", "", command), element("span", "", about));
+      item.addEventListener("mousedown", (event) => { event.preventDefault(); $("ai-input").value = command + " "; renderSlash(); $("ai-input").focus(); });
+      box.appendChild(item);
+    }
+    box.hidden = !box.children.length;
+  }
+
   Hub.on("remoteState", (data) => {
     remote = { ...remote, ...data };
     renderRemote();
@@ -566,12 +933,79 @@
     $("ai-stop").addEventListener("click", () => Hub.send("aiStop"));
     $("ai-clear").addEventListener("click", () => Hub.send("aiClear"));
     $("ai-deep").addEventListener("click", () => Hub.send("aiSettings", { deep: !state.deep }));
+
+    // Who answers.
+    $("ai-brain-button").addEventListener("click", () => openBrain());
+    $("ai-brain-close").addEventListener("click", () => openBrain(false));
+    for (const radio of document.querySelectorAll('input[name="ai-brain-kind"]')) {
+      radio.addEventListener("change", () => {
+        brainResult = "";
+        Hub.send("aiBrain", { kind: radio.value });
+        if (radio.value === "local") Hub.send("aiBrain", { action: "models" });
+      });
+    }
+    $("ai-brain-server").addEventListener("change", (event) => {
+      brainModels = [];
+      Hub.send("aiBrain", { localServer: event.target.value });
+      Hub.send("aiBrain", { action: "models" });
+    });
+    $("ai-brain-url").addEventListener("change", (event) => {
+      brainModels = [];
+      Hub.send("aiBrain", { localUrl: event.target.value.trim() });
+      Hub.send("aiBrain", { action: "models" });
+    });
+    $("ai-brain-model").addEventListener("change", (event) => Hub.send("aiBrain", { localModel: event.target.value }));
+    $("ai-brain-context").addEventListener("change", (event) => Hub.send("aiBrain", { localContext: Number(event.target.value) }));
+    $("ai-brain-refresh").addEventListener("click", () => { brainResult = "Asking the server…"; renderBrain(); Hub.send("aiBrain", { action: "models" }); });
+    const saveKey = () => {
+      const key = $("ai-brain-apikey").value.trim();
+      if (!key) return;
+      $("ai-brain-apikey").value = "";
+      brainResult = "";
+      Hub.send("aiBrain", { apiKey: key });
+    };
+    $("ai-brain-savekey").addEventListener("click", saveKey);
+    $("ai-brain-apikey").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); saveKey(); } });
+    $("ai-brain-removekey").addEventListener("click", () => {
+      if (window.confirm("Remove the saved Anthropic key from this computer?")) Hub.send("aiBrain", { apiKey: "" });
+    });
+    $("ai-brain-test").addEventListener("click", () => { brainResult = "Testing…"; renderBrain(); Hub.send("aiBrain", { action: "test" }); });
     $("ai-input").addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
         send();
+      } else if (event.key === "Escape" && !$("ai-slash").hidden) {
+        event.stopPropagation();
+        $("ai-slash").hidden = true;
       }
     });
+    $("ai-input").addEventListener("input", renderSlash);
+    $("ai-input").addEventListener("blur", () => setTimeout(() => { $("ai-slash").hidden = true; }, 150));
+
+    // Sonify for other AI apps (MCP).
+    $("ai-mcp-on").addEventListener("change", (event) => Hub.send("aiBrain", { action: "mcp", on: event.target.checked }));
+    $("ai-mcp-new").addEventListener("click", () => {
+      if (window.confirm("Make a new token? Apps given the old one can't connect until you give them the new one.")) Hub.send("aiBrain", { action: "mcp", newToken: true });
+    });
+    $("ai-mcp-copy").addEventListener("click", () => {
+      const mcp = state.mcp || {};
+      if (!mcp.url) return;
+      const setup = JSON.stringify({ mcpServers: { sonify: { type: "http", url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } } } }, null, 2);
+      navigator.clipboard.writeText(setup).then(() => Hub.toast("Copied: paste it into the app's MCP settings."), () => Hub.toast("Couldn't copy."));
+    });
+
+    // Show me, and the song's memory.
+    $("ai-tutor").addEventListener("click", () => Hub.send("aiExtras", { action: "tutor", on: !state.tutor }));
+    $("ai-memory-button").addEventListener("click", () => openMemory());
+    $("ai-memory-close").addEventListener("click", () => openMemory(false));
+    $("ai-memory-save").addEventListener("click", () => {
+      Hub.send("aiExtras", { action: "memory", text: $("ai-memory-text").value.trim() });
+      openMemory(false);
+    });
+    $("ai-memory-clear").addEventListener("click", () => {
+      if (window.confirm("Clear what Fanan AI keeps with this song?")) { Hub.send("aiExtras", { action: "memory", text: "" }); openMemory(false); }
+    });
+    $("ai-memory-skills").addEventListener("click", () => Hub.send("aiExtras", { action: "openSkills" }));
     $("voice-toggle").addEventListener("click", () => {
       voice = { ...voice, enabled: !voice.enabled };
       renderVoice();

@@ -24,6 +24,8 @@
 //                              hidden: the screens hidden but kept lent (a menu or a dialog of the
 //                              page over them, another studio in front).
 //   fxChainHere {channel, slot}   its window closed, its screen on its card instead.
+//   fxChainShown {channel}     the channel the panel shows now (-1: closed). A plugin put on that
+//                              channel then shows on its card, not in a window of its own.
 
 #include "MainComponent.h"
 #include "FxChainCard.h"
@@ -92,6 +94,10 @@ juce::WebBrowserComponent::Options MainComponent::withFxChainEvents (juce::WebBr
         .withEventListener ("fxChainPlace", afterFxChainEvent (this, [this] (const juce::var& event)
         {
             placeFxChain (event);
+        }))
+        .withEventListener ("fxChainShown", afterFxChainEvent (this, [this] (const juce::var& event)
+        {
+            fxChainShownChannel = static_cast<int> (event.getProperty ("channel", -1));
         }))
         .withEventListener ("fxChainHere", afterFxChainEvent (this, [this] (const juce::var& event)
         {

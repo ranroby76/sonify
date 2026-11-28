@@ -114,6 +114,10 @@
   .choices { display: flex; gap: 10px; }
   .choices button { flex: 1; height: 50px; border-radius: 12px; background: var(--panel-2); font-weight: 600; font-size: 17px; }
   .choices .yes { background: var(--green); }
+  .choices button:disabled { opacity: 0.45; }
+  .question { background: var(--panel); border: 1px solid var(--ask); border-radius: 14px; padding: 12px; margin: 10px 0;
+              display: flex; flex-direction: column; gap: 10px; }
+  .question .text { color: var(--ask); overflow-wrap: anywhere; }
   .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #111; color: var(--text); padding: 8px 14px; border-radius: 10px; font-size: 14px; z-index: 20; }
   .toast[hidden] { display: none; }
 </style>
@@ -175,6 +179,7 @@
   let request = null;               // the last ask: { id, text, phase, at, lastAnswer }
   let soundOn = store.get("sonify-remote-sound", "on") !== "off";
   let busySending = false;
+  let lastQuestion = "", answered = "";   // Sonify's question on the phone: the last one seen, the last one tapped
 
   const lastAnswerOf = (s) => {
     const entries = (s && s.entries) || [];
@@ -213,6 +218,14 @@
       if (!answer.unchanged) {
         stateAt = answer.stateAt;
         state = answer.state;
+      }
+
+      // Sonify asks something (before removing a track, say): it shows in the chat, with a chime.
+      const question = state && state.question;
+      if (question && question.id !== lastQuestion) {
+        lastQuestion = question.id;
+        tab = "chat";
+        chime();
       }
 
       follow();
@@ -497,6 +510,7 @@
     }
 
     if (request) box.append(statusView());
+    if (state && state.question) box.append(questionView(state.question));
 
     if (state && state.busy) {
       const stop = make("button", "stop", "Stop");
@@ -506,6 +520,32 @@
     }
 
     return box;
+  }
+
+  // Sonify's own Yes/No question, as its box on the computer asks it: only a tap on yes lets it go.
+  function questionView(question) {
+    const card = make("div", "question");
+    const text = make("div", "text", question.text);
+    text.dir = "auto";
+
+    const choices = make("div", "choices");
+    const yes = make("button", "yes", question.yes || "Yes");
+    const no = make("button", "", "Keep it");
+    yes.type = no.type = "button";
+    yes.disabled = no.disabled = answered === question.id;
+
+    const answer = async (said) => {
+      if (answered === question.id) return;
+      answered = question.id;
+      render();
+      if (!(await send("answer", question.id + ":" + said))) { answered = ""; render(); }   // not through: tap again
+    };
+
+    yes.addEventListener("click", () => answer("yes"));
+    no.addEventListener("click", () => answer("no"));
+    choices.append(yes, no);
+    card.append(text, choices);
+    return card;
   }
 
   function statusView() {

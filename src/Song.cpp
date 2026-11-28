@@ -1310,6 +1310,9 @@ juce::var Song::capture (AudioEngine& engine, const juce::String& name, const ju
     if (! engine.getSongBlocks().blocks.empty())
         fields->setProperty ("songBlocks", blocksToVar (engine.getSongBlocks(), placeOf, songFile));
 
+    if (engine.getAiMemory().isNotEmpty())
+        fields->setProperty ("aiMemory", engine.getAiMemory());
+
     // The Analog Board: whether it mixes the song, and its master section (the strips are the tracks').
     {
         auto& board = engine.getBoard();
@@ -1544,6 +1547,8 @@ juce::Result Song::restore (AudioEngine& engine, const juce::var& song, juce::St
 
     if (song.hasProperty ("songBlocks"))
         engine.setSongBlocks (blocksFromVar (song.getProperty ("songBlocks", {}), ids, songFile));
+
+    engine.setAiMemory (song.getProperty ("aiMemory", {}).toString());
 
     if (const auto board = song.getProperty ("board", {}); board.isObject())
     {

@@ -1122,14 +1122,20 @@ Everything one request does is a single undo step: **Edit > Undo** (**Ctrl+Z**) 
 - Load your installed instruments and effects, and Sonify's own, and change their settings.
 - Set volume, pan, mute, solo, monitoring, record arm and Main's volume, and set up sidechains (to duck the bass under the kick, say).
 - Write MIDI parts, add Session Players to play a chord progression in a style, put MIDI FX on a track, or apply a MIDI tool to a clip.
+- Write two or three versions of a part for you to pick from, and run Magenta's models on a clip (continue, vary, drums, blend two clips).
+- Find the chords a track plays, bar by bar.
+- Arrange by whole bars: insert, delete, copy or move a section across the song.
+- Draw automation: fades, filter sweeps and builds, on volume, pan or any plugin setting.
+- Check the mix: Sonify measures the song for it (loudness, peaks, each track's frequencies and where tracks mask each other), it fixes the biggest problems and measures again.
+- Search your sound files by name ("punchy kick", "vinyl crackle loop") and put one on an audio track.
 - Change the tempo, time signature and key, anywhere along the song.
-- Split a recording into stems (this takes minutes; the stems arrive after its reply).
+- Split a recording into stems (this takes minutes; the stems arrive after its reply). When you asked for more with the stems, it carries on by itself once they arrive.
 - Set up the Analog Board, and switch which mixer mixes the song when you ask.
 - Play, stop, rewind, set the loop, open a plugin's window and save the song.
 
 ### What It Can't Do
 
-- Hear your audio: its mixing moves are moderate, a starting point for your ears.
+- Hear your audio the way you do: it measures the mix, and its moves are moderate, a starting point for your ears.
 - Freeze tracks, or add, move or export the song's video.
 - Master by hand: it points you to the Mastering Assistant.
 - Make blocks, make or change plugins and MIDI devices, browse the web, or work the Live Show Studio or the Sampling Studio. It tells you what to do there instead.
@@ -1150,7 +1156,7 @@ Type in the **Ask Fanan AI...** box and press **Enter** or click **Send** (**Shi
 - "Put a compressor on the bass and sidechain it to the kick"
 - "Make a reverb FX channel and send the keys to it"
 
-Say what you want in musical words, in any language. Fanan AI acts first, picking sensible choices itself, and asks only when it must. "This track" means the track selected in the Studio. Ask a question and it just answers, changing nothing.
+Say what you want in musical words, in any language. Fanan AI acts first, picking sensible choices itself, and asks only when it must. It sees what you have selected when you send: "this track" means the track selected in the Studio, and "these clips", "these notes" or "here" mean the clips, the Range tool's bars or the notes picked in the Editor. It also knows the song's sections when it has Song Builder Blocks. Ask a question and it just answers, changing nothing.
 
 Each step shows in the conversation with a tick, or a cross if it failed. Anything it wants you to answer or do is shown in yellow.
 
@@ -1170,6 +1176,60 @@ You don't have to watch it: when a request turns out to be a long one, Fanan AI 
 - If it pauses after many steps, or its answer was cut off, say "continue", or ask for less at once.
 - **New chat** clears the conversation and starts afresh.
 
+### Commands
+
+Type **/** in the box for Sonify's commands; click one, or keep typing:
+
+- **/mixcheck**: Fanan AI measures the mix, tells you the biggest problems with their numbers, fixes them and measures again, so you see before and after.
+- **/chords**: the chords of the selected track, bar by bar.
+- **/versions** *what*: two or three versions of a part to pick from ("/versions a bass line for the chorus").
+- **/sounds** *what*: searches your sound files ("/sounds dusty snare").
+- **/plan** *what*: Fanan AI shows its plan for a big job and waits for your OK.
+- **/remember** *note*: keeps a note with the song (see The Song's Memory). **/memory** opens it; **/forget** clears it.
+- **/show**: turns Show me on or off.
+- **/skills**: opens your own skills' folder. **/**_name_ uses one of them.
+- **/help**: the list.
+
+### Versions
+
+When Fanan AI writes a part, it often writes two or three different takes. The first plays; the version buttons above the box play the others in the same clip, one click each (**Undo** goes back). Ask for exactly one, and you get one.
+
+### The Plan
+
+For a long job (an arrangement, a full mix, several parts), Fanan AI first shows its plan above the box as a checklist, and ticks each step off as it goes. **New chat** clears it.
+
+### The Song's Memory
+
+The note button by the gear holds what Fanan AI keeps in mind for this song: your taste, what the song is about, what's done. It's saved in the song's file and sent with every request about it. Say "remember that..." and Fanan AI adds a line; open it to read, edit (**Save**) or **Clear** it. The button lights up while there's something in it. Like any change, editing it is one undo step.
+
+### Your Own Skills
+
+A skill is your own instruction sheet for Fanan AI: how you like a vocal chain, your mixing habits, a house style. Each is a text file ending in **.md** in **Documents\Sonify\AI Skills** (**My skills folder** in the memory panel, or **/skills**, opens it, with an example the first time). Use one by its file name (**/my-vocal-chain**), or let Fanan AI read it when the job matches. It can also read Sonify's own mixing know-how.
+
+### Show Me
+
+**Show me**, on the Send line, makes Fanan AI teach instead of doing: ask how to do something, and it points at the button or menu on the screen with a yellow note, one step at a time, and waits for you to do each. Click anywhere to clear the pointer. Turn it off to have the work done for you again.
+
+## Who Answers
+
+The gear on the Send line chooses which AI answers:
+
+- **Fanan AI** (the usual): through Fanan's server, with your Fanan account's credits.
+- **A model on this computer**: Ollama or LM Studio (or any server that speaks the OpenAI chat format). Pick the server, its address and a model (**Refresh** asks the server which it has), and how much it holds at once (32k is a good start). Nothing leaves the computer, it needs no account or credits, and it works with the internet off; how well it works depends on the model and the computer. Use a model that can call tools. Deep isn't offered, and the Plugins Creator Studio's **Build with AI** still uses Fanan AI.
+- **Your own Anthropic key**: requests go straight to Anthropic with your key, billed by them, not in credits. The key is kept on this computer only.
+
+**Test** sends a short question to the one chosen and says whether it answered.
+
+## Other AI Apps (MCP)
+
+**Let other AI apps use Sonify**, at the bottom of the gear's panel, lets an AI app on this computer (Claude Desktop, Claude Code, an editor with an AI) drive Sonify with the same tools Fanan AI has. It's off until you turn it on.
+
+1. Turn it on. Sonify shows an address (http://127.0.0.1:8765/mcp) and a token.
+2. Click **Copy setup** and paste it into the app's MCP settings (an HTTP server with the header Authorization: Bearer and the token).
+3. The app connects; the panel shows its name and how many calls it made.
+
+Only apps on this computer can connect, and only with the token: web pages can't. Each call is one undo step ("Undo AI app: ..."), and removing or deleting something you made asks you in Sonify first. **New token** cuts off every app given the old one. While Fanan AI is working, an app waits its turn.
+
 ## Credits and Sign-in
 
 Fanan AI works through Fanan's server, so it needs the internet and your Fanan account.
@@ -1182,9 +1242,9 @@ Requests use Fanan AI credits. Your credits show on the Send line with **Buy cre
 
 If Fanan AI can't work right now, a note above the box says why, often with a button: **Sign in**, **Buy credits** or **Try again**. If the internet switch at the top left is blocking the internet, click it to allow it.
 
-## Voice and Phone
+## Phone
 
-When your version of Sonify offers them, two rows appear above the box: **Voice control** (talk to Sonify from the recording room) and **Phone remote** (talk to Fanan AI from your phone). The Settings and More part of this guide covers them.
+A row above the box, **Phone remote**, lets you talk to Fanan AI from your phone. The Settings and More part of this guide covers it.
 
 ## Elsewhere in Sonify
 
@@ -1979,15 +2039,13 @@ You can link track and channel faders, pans, sends, Mute, Solo, Record and Monit
 
 Links belong to your setup, not the song: they work in every song, by track number, and a linked control's MIDI no longer reaches the tracks. Right-click the strip to **Save MIDI Link Map...**, **Load MIDI Link Map...** or **Clear All Links**.
 
-## Phone and Voice
+## Phone Remote
 
 **Phone remote** (in the AI Assistant) lets you text Fanan AI from your phone. Fanan AI can do everything there that it does when you type in Sonify. Turn it on, then:
 - **In the studio:** scan the QR code it shows with the phone's camera. The phone must be on the same Wi-Fi as the computer. No sign-in needed. The phone stays paired until Sonify closes: each time Sonify starts it makes a new code, so scan again then (a visitor's phone, or a QR code seen in a screenshot, stops working too). **New pairing code** unpairs every phone at once; scan again after it. The first time, Windows may ask whether Sonify can use the network: allow private networks.
 - **Away:** open the address it shows on the phone and sign in with the same Fanan account.
 
 On the phone, **CHAT** shows the conversation, and a line under your last message says where it is: Message sent, Message arrived, Sonify is generating an answer, Message received. A chime plays when the answer arrives (the bell at the top turns it off). **Stop** stops Fanan AI. Save a text you send often as a shortcut: hold your message down and pick **Add to shortcuts** (or use the ☆, or **+ New shortcut**). It becomes a button on **SHORTCUTS**: tap it, say **Yes**, and it's sent. Hold a shortcut down to **Send**, **Edit** or **Delete** it (✕ deletes it too). Shortcuts are kept in Sonify for next time, so every phone has the same ones.
-
-**Voice control** (from the recording room, say "Sonify", what you want, then "over") is switched off in this version of Sonify, so its row doesn't show.
 
 ## Troubleshooting
 

@@ -1309,6 +1309,7 @@ void AudioEngine::clearSong (bool keepLiveShow)
     transport.setTempoMap ({});   // 120 BPM, 4/4, C major
     setMainAutomation ({});
     setSongBlocks ({});
+    aiMemory.clear();
     setSongVideo ({});
     transport.setLoop (false, 0.0, 16.0);
     transport.setMetronome (false, transport.getState().metronomeVolume);

@@ -84,17 +84,31 @@ public:
     /** The phone pressed Stop. */
     std::function<void()> onStop;
 
+    /** Asks the phone a Yes/No question with Sonify's own buttons (yesText, and Keep it), for
+        Sonify's own questions about a request the phone sent (removing a track the user made,
+        say). Only the local page shows it, so only when the last request came from there: false
+        when it didn't, and nothing is asked. answer (message thread) gets true only for a tap on
+        yesText; false when the question goes another way (Stop, another question, the remote
+        turned off). */
+    bool askYesNo (const juce::String& text, const juce::String& yesText, std::function<void (bool yes)> answer);
+
+    /** The question waiting on the phone goes, answered no (Fanan AI was stopped, say). */
+    void cancelQuestion();
+
     /** On or off, connected or not, the problem, the local page or the reason it can't changed. */
     std::function<void()> onChanged;
 
     //==============================================================================
-    /** The conversation as the phone takes it: { busy, credits, taken, shortcuts, entries }, the
-        oldest entries left out when it would be longer than maxStateChars. Public for tests. */
-    static juce::String stateJson (const juce::var& aiState, int credits, const juce::String& taken, const juce::var& shortcuts);
+    /** The conversation as the phone takes it: { busy, credits, taken, shortcuts, entries,
+        question? }, the oldest entries left out when it would be longer than maxStateChars.
+        question: { id, text, yes } while one waits. Public for tests. */
+    static juce::String stateJson (const juce::var& aiState, int credits, const juce::String& taken, const juce::var& shortcuts,
+                                   const juce::var& question = {});
 
     /** A request from either page: kind "ask" (text, spoken), "stop", "shortcut_save" (text: the
-        shortcut's words, name: its button's, both optional but the words) or "shortcut_delete"
-        (text: the shortcut's id). Public for tests. */
+        shortcut's words, name: its button's, both optional but the words), "shortcut_delete"
+        (text: the shortcut's id) or "answer" (text: the question's id, ":", then yes or no).
+        Public for tests. */
     void handleRequest (const juce::String& id, const juce::String& kind, const juce::String& text, bool spoken, const juce::String& name);
 
     /** The shortcuts as kept: [{ id, name, text }]. */
@@ -133,6 +147,12 @@ private:
     juce::String lastWhy, problem;
     juce::String sentState;     // the conversation last posted: only changes go
     juce::String taken;         // the last request picked up, for the phone to see
+    bool lastAskLocal = false;  // the last request came from the local page (which can show questions)
+
+    // Sonify's question waiting on the phone (askYesNo)
+    juce::String questionId, questionText, questionYes;
+    std::function<void (bool)> questionAnswer;
+    void answerQuestion (bool yes);
     int session = 0;            // moves on when it's turned off or on: answers from before are dropped
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 

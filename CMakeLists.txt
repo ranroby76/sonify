@@ -256,8 +256,13 @@ target_sources(FananWebHub PRIVATE
     src/PluginScanner.cpp
     src/AiTools.h
     src/AiTools.cpp
+    src/AiToolsMore.cpp
+    src/McpServer.cpp
     src/AiAgent.h
     src/AiAgent.cpp
+    # Which AI answers Sonify AI: Fanan AI, a local model (Ollama, LM Studio...) or the user's own key.
+    src/AiBrain.h
+    src/AiBrain.cpp
     src/AiMix.h
     src/AiMix.cpp
     src/MixAnalysis.h
